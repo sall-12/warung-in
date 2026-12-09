@@ -10,9 +10,8 @@ export default function Navbar() {
   const pathname = usePathname();
   const { totalItems } = useCart();
 
-  if (pathname === "/checkout") return null;
-  if (pathname === "/keranjang") return null;
-  if (pathname === "/akun") return null;
+  const hiddenRoutes = ["/checkout", "/keranjang", "/akun", "/login", "/register", "/lupa-password",];
+  if (hiddenRoutes.some((route) => pathname.startsWith(route))) return null;
 
   return (
     <header className="border-b border-gray-100 py-3 sticky top-0 bg-white z-50">

@@ -3,14 +3,71 @@
 import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { ChevronLeft, Plus, ZoomIn, X, Copy, Check } from "lucide-react";
+import {
+  ChevronLeft,
+  Plus,
+  ZoomIn,
+  X,
+  Copy,
+  Check,
+  Home,
+  ClipboardList,
+  MapPin,
+} from "lucide-react";
+import LoadingPopup from "@/components/LoadingPopup";
+
+interface AddressItem {
+  id: number;
+  nama: string;
+  noHp: string;
+  alamatLengkap: string;
+  wilayah: string;
+}
+
+const INITIAL_ADDRESSES: AddressItem[] = [
+  {
+    id: 1,
+    nama: "Faishal Thoriq Muhamad",
+    noHp: "(+62) 890 1234 4321",
+    alamatLengkap:
+      "Jalan Bojong Salak, RT.3/RW.22, Cilampeni, Katapang, Kab. Bandung, Jawa Barat 40921, Indonesia",
+    wilayah: "KATAPANG, KAB. BANDUNG, JAWA BARAT, ID, 40355",
+  },
+  {
+    id: 2,
+    nama: "Faishal Thoriq (Kosan)",
+    noHp: "(+62) 895 3217 72529",
+    alamatLengkap:
+      "Jl. Telekomunikasi No. 1, Sukapura, Dayeuhkolot, Kab. Bandung, Jawa Barat 40257, Indonesia",
+    wilayah: "DAYEUHKOLOT, KAB. BANDUNG, JAWA BARAT, ID, 40257",
+  },
+];
 
 export default function CheckoutPage() {
+  const [addresses, setAddresses] = useState<AddressItem[]>(INITIAL_ADDRESSES);
+  const [selectedAddressId, setSelectedAddressId] = useState<number>(
+    INITIAL_ADDRESSES[0].id
+  );
+  const [isSelectAddressOpen, setIsSelectAddressOpen] = useState(false);
+  const [isAddAddressOpen, setIsAddAddressOpen] = useState(false);
+
+  const [newAddress, setNewAddress] = useState({
+    nama: "",
+    noHp: "",
+    alamatLengkap: "",
+    wilayah: "",
+  });
+
   const [paymentMethod, setPaymentMethod] = useState("Transfer Bank");
   const [shippingOption, setShippingOption] = useState("Diantar");
   const [buktiTransfer, setBuktiTransfer] = useState<File | null>(null);
   const [isQrisOpen, setIsQrisOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isOrderSuccessOpen, setIsOrderSuccessOpen] = useState(false);
+
+  const selectedAddress =
+    addresses.find((item) => item.id === selectedAddressId) || addresses[0];
 
   const product = {
     orderId: "OrderID #1",
@@ -22,6 +79,28 @@ export default function CheckoutPage() {
   };
 
   const formatRupiah = (angka: number) => "Rp" + angka.toLocaleString("id-ID");
+
+  const openAddAddressModal = () => {
+    setNewAddress({
+      nama: "",
+      noHp: "",
+      alamatLengkap: "",
+      wilayah: "",
+    });
+    setIsSelectAddressOpen(false);
+    setIsAddAddressOpen(true);
+  };
+
+  const handleSaveNewAddress = (e: React.FormEvent) => {
+    e.preventDefault();
+    const created: AddressItem = {
+      id: Date.now(),
+      ...newAddress,
+    };
+    setAddresses((prev) => [...prev, created]);
+    setSelectedAddressId(created.id);
+    setIsAddAddressOpen(false);
+  };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
@@ -35,12 +114,26 @@ export default function CheckoutPage() {
     setTimeout(() => setCopied(false), 2000);
   };
 
+  const handleCreateOrder = async () => {
+    if (isSubmitting) return;
+    setIsSubmitting(true);
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    setIsSubmitting(false);
+    setIsOrderSuccessOpen(true);
+  };
+
   return (
     <div className="bg-gray-100 min-h-screen pb-24 font-sans">
       {/* Header Desktop */}
       <header className="bg-white border-b border-gray-200 py-3 px-4 md:px-12 hidden md:block">
         <div className="max-w-7xl mx-auto flex items-center gap-4">
-          <Image src="/warungin.png" alt="Logo Warung.in" width={120} height={32} className="w-[120px] object-contain" />
+          <Image
+            src="/warungin.png"
+            alt="Logo Warung.in"
+            width={120}
+            height={32}
+            className="w-[120px] object-contain"
+          />
           <div className="h-6 w-px bg-gray-300"></div>
           <h1 className="text-lg font-bold text-gray-800">Checkout</h1>
         </div>
@@ -49,30 +142,57 @@ export default function CheckoutPage() {
       <main className="max-w-7xl mx-auto px-4 sm:px-6 md:px-12 pt-4 md:pt-6 space-y-4 md:space-y-6">
         {/* Tombol Kembali & Tambah Alamat */}
         <div className="flex items-center justify-between">
-          <Link href="/keranjang" className="flex items-center gap-1.5 text-gray-600 hover:text-gray-900 font-medium transition cursor-pointer text-sm md:text-base">
+          <Link
+            href="/keranjang"
+            className="flex items-center gap-1.5 text-gray-600 hover:text-gray-900 font-medium transition cursor-pointer text-sm md:text-base"
+          >
             <ChevronLeft className="w-4 h-4" />
             Kembali
           </Link>
-          <button className="bg-yellow-400 hover:bg-yellow-500 text-white px-4 py-2 rounded-full text-xs md:text-sm font-bold transition flex items-center gap-1.5 shadow-sm cursor-pointer">
+
+          <button
+            type="button"
+            onClick={openAddAddressModal}
+            className="bg-yellow-400 hover:bg-yellow-500 active:scale-[0.99] text-white px-4 py-2 rounded-full text-xs md:text-sm font-bold transition flex items-center gap-1.5 shadow-sm cursor-pointer"
+          >
             Tambah Alamat <Plus className="w-4 h-4 stroke-[2.5]" />
           </button>
         </div>
 
-        {/* 1. Kartu Alamat */}
+        {/* 1. Kartu Alamat Pengiriman */}
         <div className="bg-white rounded-lg p-4 md:p-6 shadow-sm flex flex-col sm:flex-row justify-between gap-3 md:gap-4">
           <div>
-            <h2 className="text-sm font-bold text-gray-800 mb-1 md:mb-2">Alamat Pengiriman</h2>
-            <p className="text-xs md:text-sm font-bold text-gray-800">
-              Faishal Thoriq Muhamad (+62) <span className="font-normal">890 1234 4321</span>
-            </p>
-            <p className="text-xs md:text-sm text-gray-600 mt-1 max-w-2xl leading-relaxed">
-              Jalan Bojong Salak, RT.3/RW.22, Cilampeni, Katapang, Kab. Bandung, Jawa Barat 40921, Indonesia<br />
-              KATAPANG, KAB. BANDUNG, JAWA BARAT, ID, 40355
-            </p>
+            <div className="flex items-center gap-1.5 mb-1.5 md:mb-2">
+              <MapPin className="w-4 h-4 text-yellow-500 shrink-0" />
+              <h2 className="text-sm font-bold text-gray-800">
+                Alamat Pengiriman
+              </h2>
+            </div>
+
+            {selectedAddress && (
+              <>
+                <p className="text-xs md:text-sm font-bold text-gray-800">
+                  {selectedAddress.nama}{" "}
+                  <span className="font-normal text-gray-600">
+                    {selectedAddress.noHp}
+                  </span>
+                </p>
+                <p className="text-xs md:text-sm text-gray-600 mt-1 max-w-2xl leading-relaxed">
+                  {selectedAddress.alamatLengkap}
+                  <br />
+                  <span className="uppercase">{selectedAddress.wilayah}</span>
+                </p>
+              </>
+            )}
           </div>
-          <div className="sm:text-right shrink-0">
-            <button className="text-xs md:text-sm font-bold text-gray-600 hover:text-yellow-500 transition cursor-pointer">
-              Ubah
+
+          <div className="sm:text-right shrink-0 self-end sm:self-start">
+            <button
+              type="button"
+              onClick={() => setIsSelectAddressOpen(true)}
+              className="text-xs md:text-sm font-bold text-amber-600 hover:text-yellow-500 bg-yellow-50 hover:bg-yellow-100/80 border border-yellow-200 px-3.5 py-1.5 rounded-full transition cursor-pointer"
+            >
+              Pilih Alamat
             </button>
           </div>
         </div>
@@ -85,25 +205,39 @@ export default function CheckoutPage() {
             <div className="col-span-2 text-center">Jumlah</div>
             <div className="col-span-2 text-right">Subtotal</div>
           </div>
-
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center border-b border-gray-200 pb-4 md:pb-6 mb-4 md:mb-6">
             <div className="col-span-1 md:col-span-6 flex items-center gap-3 md:gap-4">
               <div className="w-14 h-14 md:w-16 md:h-16 border border-gray-200 rounded flex items-center justify-center bg-gray-50 shrink-0 relative">
                 {product.gambar ? (
-                  <Image src={product.gambar.startsWith("/") ? product.gambar : `/${product.gambar}`} alt={product.nama} fill className="object-contain p-2" />
+                  <Image
+                    src={
+                      product.gambar.startsWith("/")
+                        ? product.gambar
+                        : `/${product.gambar}`
+                    }
+                    alt={product.nama}
+                    fill
+                    className="object-contain p-2"
+                  />
                 ) : (
                   <span className="text-[10px] text-gray-300">No Image</span>
                 )}
               </div>
               <div>
-                <p className="text-[10px] md:text-xs text-gray-500 mb-0.5">{product.orderId}</p>
-                <p className="text-xs md:text-sm font-medium text-gray-800 line-clamp-2">{product.nama}</p>
+                <p className="text-[10px] md:text-xs text-gray-500 mb-0.5">
+                  {product.orderId}
+                </p>
+                <p className="text-xs md:text-sm font-medium text-gray-800 line-clamp-2">
+                  {product.nama}
+                </p>
               </div>
             </div>
 
             <div className="col-span-1 md:col-span-2 flex justify-between md:block md:text-center text-xs md:text-sm">
               <span className="md:hidden text-gray-500">Harga:</span>
-              <span className="font-medium text-gray-800">{formatRupiah(product.hargaSatuan)}</span>
+              <span className="font-medium text-gray-800">
+                {formatRupiah(product.hargaSatuan)}
+              </span>
             </div>
 
             <div className="col-span-1 md:col-span-2 flex justify-between md:block md:text-center text-xs md:text-sm">
@@ -113,18 +247,23 @@ export default function CheckoutPage() {
 
             <div className="col-span-1 md:col-span-2 flex justify-between md:block md:text-right text-xs md:text-sm">
               <span className="md:hidden text-gray-500">Subtotal:</span>
-              <span className="font-bold text-gray-900">{formatRupiah(product.subtotal)}</span>
+              <span className="font-bold text-gray-900">
+                {formatRupiah(product.subtotal)}
+              </span>
             </div>
           </div>
 
           <div className="space-y-5 md:space-y-6">
             <div>
-              <h3 className="text-sm md:text-base font-bold text-gray-800 mb-2 md:mb-3">Metode Pembayaran</h3>
+              <h3 className="text-sm md:text-base font-bold text-gray-800 mb-2 md:mb-3">
+                Metode Pembayaran
+              </h3>
 
               <div className="grid grid-cols-2 md:grid-cols-3 gap-2 md:gap-3 mb-4">
                 {["COD", "QRIS", "Transfer Bank"].map((method) => (
                   <button
                     key={method}
+                    type="button"
                     onClick={() => {
                       setPaymentMethod(method);
                       setBuktiTransfer(null);
@@ -143,7 +282,9 @@ export default function CheckoutPage() {
               {/* QRIS */}
               {paymentMethod === "QRIS" && (
                 <div className="p-3 md:p-4 border border-gray-200 rounded-lg bg-gray-50 flex flex-col items-center">
-                  <p className="text-xs md:text-sm font-bold text-gray-800 mb-2">Scan QRIS di Bawah Ini:</p>
+                  <p className="text-xs md:text-sm font-bold text-gray-800 mb-2">
+                    Scan QRIS di Bawah Ini:
+                  </p>
 
                   <button
                     type="button"
@@ -151,7 +292,12 @@ export default function CheckoutPage() {
                     aria-label="Perbesar gambar QRIS"
                     className="group relative w-44 h-44 md:w-52 md:h-52 bg-white border border-gray-200 hover:border-yellow-400 rounded-lg flex items-center justify-center shadow-sm overflow-hidden mb-1.5 cursor-zoom-in transition"
                   >
-                    <Image src="/qris.png" alt="QRIS Warung.in" fill className="object-contain p-2" />
+                    <Image
+                      src="/qris.png"
+                      alt="QRIS Warung.in"
+                      fill
+                      className="object-contain p-2"
+                    />
                     <span className="absolute bottom-2 right-2 bg-black/70 text-white text-[10px] px-2 py-1 rounded-full flex items-center gap-1 opacity-90 group-hover:bg-yellow-500 transition">
                       <ZoomIn className="w-3 h-3" />
                       Perbesar
@@ -163,13 +309,21 @@ export default function CheckoutPage() {
                   </p>
 
                   <p className="text-[10px] md:text-xs text-gray-500 text-center max-w-sm leading-relaxed mb-4">
-                    Gunakan aplikasi m-Banking atau e-Wallet (Gopay, OVO, Dana, dll) untuk memindai kode QR.
+                    Gunakan aplikasi m-Banking atau e-Wallet (Gopay, OVO, Dana,
+                    dll) untuk memindai kode QR.
                   </p>
 
                   <div className="w-full sm:w-auto flex flex-col items-center">
                     <label className="w-full sm:w-auto text-center bg-white border border-gray-300 rounded px-5 py-2.5 text-xs md:text-sm text-gray-700 hover:bg-gray-100 transition cursor-pointer font-semibold shadow-sm">
-                      {buktiTransfer ? "Ganti Bukti Transfer" : "Upload Bukti Transfer"}
-                      <input type="file" accept="image/*" onChange={handleFileChange} className="hidden" />
+                      {buktiTransfer
+                        ? "Ganti Bukti Transfer"
+                        : "Upload Bukti Transfer"}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handleFileChange}
+                        className="hidden"
+                      />
                     </label>
                     {buktiTransfer && (
                       <p className="text-[11px] text-green-600 font-medium mt-2">
@@ -183,9 +337,13 @@ export default function CheckoutPage() {
               {/* Transfer Bank + Tombol Salin Rekening */}
               {paymentMethod === "Transfer Bank" && (
                 <div className="p-3 md:p-4 border border-gray-200 rounded-lg bg-gray-50">
-                  <p className="text-xs md:text-sm font-bold text-gray-800 mb-2">Transfer ke Rekening Berikut:</p>
+                  <p className="text-xs md:text-sm font-bold text-gray-800 mb-2">
+                    Transfer ke Rekening Berikut:
+                  </p>
                   <div className="bg-white border border-gray-200 rounded-md p-3 md:p-4 mb-3 shadow-sm w-full md:min-w-[340px] md:w-fit">
-                    <p className="text-[10px] md:text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Bank BCA</p>
+                    <p className="text-[10px] md:text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">
+                      Bank BCA
+                    </p>
                     <div className="flex items-center justify-between gap-4 mb-1">
                       <p className="text-lg md:text-xl font-mono text-gray-900 font-bold tracking-widest">
                         123 456 7890
@@ -202,26 +360,33 @@ export default function CheckoutPage() {
                         {copied ? (
                           <>
                             <Check className="w-3.5 h-3.5" />
-                            
                           </>
                         ) : (
                           <>
-                            <Copy className="w-3.5 h-3.5" />
-                            
+                            <Copy className="w-3.5 h-3.5" />                          
                           </>
                         )}
                       </button>
                     </div>
-                    <p className="text-xs md:text-sm text-gray-600 font-medium">a.n. Warung In Sejahtera</p>
+                    <p className="text-xs md:text-sm text-gray-600 font-medium">
+                      a.n. Warung In Sejahtera
+                    </p>
                   </div>
                   <p className="text-[10px] md:text-xs text-gray-500 mb-3 leading-relaxed">
-                    Pastikan nominal transfer sesuai dengan total tagihan hingga 3 digit terakhir.
+                    Pastikan nominal transfer sesuai dengan total tagihan
                   </p>
 
                   <div className="flex flex-col sm:flex-row sm:items-center gap-2">
                     <label className="w-full sm:w-auto text-center bg-white border border-gray-300 rounded px-4 py-2.5 text-xs md:text-sm text-gray-700 hover:bg-gray-100 transition cursor-pointer font-semibold shadow-sm">
-                      {buktiTransfer ? "Ganti Bukti Transfer" : "Upload Bukti Transfer"}
-                      <input type="file" accept="image/*" onChange={handleFileChange} className="hidden" />
+                      {buktiTransfer
+                        ? "Ganti Bukti Transfer"
+                        : "Upload Bukti Transfer"}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handleFileChange}
+                        className="hidden"
+                      />
                     </label>
                     {buktiTransfer && (
                       <p className="text-[11px] text-green-600 font-medium">
@@ -237,17 +402,23 @@ export default function CheckoutPage() {
                 <div className="p-3 md:p-4 border border-yellow-200 rounded-lg bg-yellow-50 flex items-start gap-3">
                   <span className="text-lg md:text-xl mt-0.5">🛵</span>
                   <p className="text-xs md:text-sm text-yellow-800 font-medium leading-relaxed">
-                    Anda memilih Bayar di Tempat (COD). Siapkan uang pas saat kurir mengantarkan pesanan Anda ke alamat tujuan.
+                    Anda memilih Bayar di Tempat (COD). Siapkan uang pas saat
+                    kurir mengantarkan pesanan Anda ke alamat tujuan.
                   </p>
                 </div>
               )}
             </div>
 
             <div className="pt-2 border-t border-gray-100">
-              <h3 className="text-sm md:text-base font-bold text-gray-800 mb-2">Opsi Pengiriman</h3>
+              <h3 className="text-sm md:text-base font-bold text-gray-800 mb-2">
+                Opsi Pengiriman
+              </h3>
               <div className="flex items-center gap-4 md:gap-6 mt-1">
                 {["Diantar", "Diambil"].map((opsi) => (
-                  <label key={opsi} className="flex items-center gap-2 cursor-pointer text-xs md:text-sm text-gray-700">
+                  <label
+                    key={opsi}
+                    className="flex items-center gap-2 cursor-pointer text-xs md:text-sm text-gray-700"
+                  >
                     <input
                       type="radio"
                       name="shippingOption"
@@ -269,17 +440,299 @@ export default function CheckoutPage() {
       <div className="fixed bottom-0 left-0 right-0 bg-yellow-400 z-40 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.1)]">
         <div className="max-w-7xl mx-auto flex items-center justify-between h-[72px]">
           <div className="flex flex-col text-white justify-center pl-16 md:pl-12">
-            <span className="text-[11px] md:text-sm font-medium opacity-90 leading-tight">Total Pembayaran</span>
-            <span className="text-lg md:text-xl font-bold leading-tight mt-0.5">{formatRupiah(product.subtotal)}</span>
+            <span className="text-[11px] md:text-sm font-medium opacity-90 leading-tight">
+              Total Pembayaran
+            </span>
+            <span className="text-lg md:text-xl font-bold leading-tight mt-0.5">
+              {formatRupiah(product.subtotal)}
+            </span>
           </div>
 
           <div className="h-full md:h-auto md:pr-12">
-            <button className="w-full h-full bg-yellow-500 hover:bg-yellow-600 text-white px-6 md:px-10 font-bold text-sm md:text-base transition cursor-pointer flex items-center justify-center min-w-[130px] md:min-w-[200px] md:py-2.5 md:rounded-full md:shadow-sm">
+            <button
+              type="button"
+              onClick={handleCreateOrder}
+              disabled={isSubmitting}
+              className="w-full h-full bg-yellow-500 hover:bg-yellow-600 disabled:opacity-70 text-white px-6 md:px-10 font-bold text-sm md:text-base transition cursor-pointer flex items-center justify-center min-w-[130px] md:min-w-[200px] md:py-2.5 md:rounded-full md:shadow-sm"
+            >
               Buat Pesanan
             </button>
           </div>
         </div>
       </div>
+
+      {/* Pop-Up Loading Saat Membuat Pesanan */}
+      <LoadingPopup
+        isOpen={isSubmitting}
+        title="Membuat Pesanan..."
+        subtitle="Mohon tunggu sebentar, pesananmu sedang kami proses."
+      />
+
+      {/* Modal 1: Pilih Alamat yang Sudah Ada */}
+      {isSelectAddressOpen && (
+        <div
+          onClick={() => setIsSelectAddressOpen(false)}
+          className="fixed inset-0 bg-black/45 z-50 flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl border-t-4 border-t-yellow-400 relative max-h-[85vh] flex flex-col"
+          >
+            <button
+              type="button"
+              onClick={() => setIsSelectAddressOpen(false)}
+              aria-label="Tutup"
+              className="absolute top-4 right-4 text-gray-400 hover:text-gray-700 cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <div className="mb-4">
+              <h3 className="text-base font-bold text-gray-900">
+                Pilih Alamat Pengiriman
+              </h3>
+              <p className="text-xs text-gray-500 mt-0.5">
+                Pilih alamat tujuan atau tambahkan alamat baru
+              </p>
+            </div>
+
+            <div className="space-y-3 overflow-y-auto pr-1 mb-5">
+              {addresses.map((item) => {
+                const isSelected = item.id === selectedAddressId;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedAddressId(item.id);
+                      setIsSelectAddressOpen(false);
+                    }}
+                    className={`w-full text-left rounded-xl border p-4 transition cursor-pointer flex items-start gap-3 ${
+                      isSelected
+                        ? "border-yellow-400 bg-amber-50/40"
+                        : "border-gray-200 hover:border-yellow-300 bg-white"
+                    }`}
+                  >
+                    <span
+                      className={`mt-0.5 w-5 h-5 rounded-full border flex items-center justify-center shrink-0 transition ${
+                        isSelected
+                          ? "bg-yellow-400 border-yellow-400 text-white"
+                          : "border-gray-300 bg-white"
+                      }`}
+                    >
+                      {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
+                    </span>
+
+                    <div className="space-y-1 text-xs sm:text-sm">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-bold text-gray-900">
+                          {item.nama}
+                        </span>
+                        <span className="text-gray-300">|</span>
+                        <span className="text-gray-600">{item.noHp}</span>
+                      </div>
+                      <p className="text-gray-600 leading-relaxed">
+                        {item.alamatLengkap}
+                      </p>
+                      <p className="text-[11px] text-gray-500 uppercase">
+                        {item.wilayah}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={openAddAddressModal}
+              className="w-full py-2.5 px-4 rounded-full border border-dashed border-yellow-400 bg-yellow-50/60 hover:bg-yellow-100/70 text-amber-700 font-bold text-xs sm:text-sm transition flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="w-4 h-4 stroke-[2.5]" />
+              <span>Tambah Alamat Baru</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Modal 2: Form Tambah Alamat Baru Langsung di Checkout */}
+      {isAddAddressOpen && (
+        <div
+          onClick={() => setIsAddAddressOpen(false)}
+          className="fixed inset-0 bg-black/45 z-50 flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border-t-4 border-t-yellow-400 relative"
+          >
+            <button
+              type="button"
+              onClick={() => setIsAddAddressOpen(false)}
+              aria-label="Tutup"
+              className="absolute top-4 right-4 text-gray-400 hover:text-gray-700 cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <h3 className="text-base font-bold text-gray-900 mb-4">
+              Tambah Alamat Baru
+            </h3>
+
+            <form
+              onSubmit={handleSaveNewAddress}
+              className="space-y-3.5 text-xs sm:text-sm"
+            >
+              <div>
+                <label className="block text-gray-700 font-medium mb-1">
+                  Nama Lengkap Penerima
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={newAddress.nama}
+                  onChange={(e) =>
+                    setNewAddress({ ...newAddress, nama: e.target.value })
+                  }
+                  placeholder="Contoh: Asep"
+                  className="w-full border border-gray-300 rounded-lg px-3.5 py-2 text-gray-900 focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 transition"
+                />
+              </div>
+
+              <div>
+                <label className="block text-gray-700 font-medium mb-1">
+                  Nomor HP
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={newAddress.noHp}
+                  onChange={(e) =>
+                    setNewAddress({ ...newAddress, noHp: e.target.value })
+                  }
+                  placeholder="Contoh: (+62) 895 1233 1234"
+                  className="w-full border border-gray-300 rounded-lg px-3.5 py-2 text-gray-900 focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 transition"
+                />
+              </div>
+
+              <div>
+                <label className="block text-gray-700 font-medium mb-1">
+                  Alamat Lengkap (Jalan, RT/RW, Desa/Kelurahan)
+                </label>
+                <textarea
+                  required
+                  rows={3}
+                  value={newAddress.alamatLengkap}
+                  onChange={(e) =>
+                    setNewAddress({
+                      ...newAddress,
+                      alamatLengkap: e.target.value,
+                    })
+                  }
+                  placeholder="Jalan Bojong Salak, RT.3/RW.22, Cilampeni..."
+                  className="w-full border border-gray-300 rounded-lg px-3.5 py-2 text-gray-900 focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 transition"
+                />
+              </div>
+
+
+              <div className="flex gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsAddAddressOpen(false)}
+                  className="flex-1 border border-gray-300 text-gray-700 font-semibold py-2.5 rounded-full hover:bg-gray-50 transition cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 bg-yellow-400 hover:bg-yellow-500 text-white font-bold py-2.5 rounded-full transition cursor-pointer"
+                >
+                  Simpan &amp; Gunakan
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Pop-Up Pesanan Berhasil Dibuat */}
+      {isOrderSuccessOpen && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full overflow-hidden shadow-2xl border border-gray-100 relative">
+            <div className="h-2 bg-gradient-to-r from-yellow-400 via-amber-400 to-emerald-400" />
+
+            <div className="p-6 sm:p-8 flex flex-col items-center text-center">
+              <div className="relative mb-5">
+                <span className="w-3 h-3 rounded-full bg-yellow-400 absolute -top-1 -left-3 animate-pulse" />
+                <span className="w-2.5 h-2.5 rounded-full bg-[#b6ddb9] absolute top-1 -right-3" />
+                <span className="w-2 h-2 rounded-full bg-amber-300 absolute -bottom-1 left-0" />
+
+                <div className="w-20 h-20 rounded-full bg-emerald-50 flex items-center justify-center">
+                  <div className="w-14 h-14 rounded-full bg-gradient-to-br from-emerald-400 to-emerald-600 text-white flex items-center justify-center shadow-md">
+                    <Check className="w-8 h-8 stroke-[3]" />
+                  </div>
+                </div>
+              </div>
+
+              <h2 className="text-lg sm:text-xl font-extrabold text-gray-900 mb-1.5">
+                Pesanan Berhasil Dibuat!
+              </h2>
+
+              <p className="text-xs sm:text-sm text-gray-500 max-w-xs leading-relaxed mb-5">
+                Terima kasih sudah berbelanja di{" "}
+                <span className="font-bold text-amber-600">Warung.in</span>.
+                Pesananmu sedang kami siapkan.
+              </p>
+
+              <div className="w-full rounded-2xl bg-amber-50/50 border border-amber-200/70 p-4 mb-6 text-xs sm:text-sm space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-gray-500">Nomor Pesanan</span>
+                  <span className="font-bold text-gray-900">
+                    {product.orderId}
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <span className="text-gray-500">Metode Pembayaran</span>
+                  <span className="font-semibold text-gray-800">
+                    {paymentMethod}
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <span className="text-gray-500">Opsi Pengiriman</span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-[#b6ddb9]/45 text-emerald-800 text-xs font-bold">
+                    {shippingOption}
+                  </span>
+                </div>
+                <div className="pt-2.5 border-t border-amber-200/60 flex items-center justify-between">
+                  <span className="font-semibold text-gray-700">
+                    Total Pembayaran
+                  </span>
+                  <span className="font-extrabold text-amber-600 text-sm sm:text-base">
+                    {formatRupiah(product.subtotal)}
+                  </span>
+                </div>
+              </div>
+              <div className="flex flex-col-reverse sm:flex-row items-center gap-3 w-full">
+                <Link
+                  href="/"
+                  className="w-full sm:flex-1 py-2.5 px-4 rounded-full border border-gray-200 hover:border-yellow-400 bg-white hover:bg-yellow-50 text-gray-700 hover:text-amber-700 font-bold text-xs sm:text-sm transition inline-flex items-center justify-center gap-1.5"
+                >
+                  <Home className="w-4 h-4" />
+                  <span>Beranda</span>
+                </Link>
+                <Link
+                  href="/akun/pesanan"
+                  className="w-full sm:flex-1 py-2.5 px-4 rounded-full bg-gradient-to-r from-yellow-400 to-amber-500 hover:from-yellow-500 hover:to-amber-600 text-white font-bold text-xs sm:text-sm transition shadow-sm inline-flex items-center justify-center gap-1.5"
+                >
+                  <ClipboardList className="w-4 h-4" />
+                  <span>Lihat Pesanan</span>
+                </Link>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Modal Perbesar Gambar QRIS */}
       {isQrisOpen && (
@@ -295,16 +748,19 @@ export default function CheckoutPage() {
               type="button"
               onClick={() => setIsQrisOpen(false)}
               aria-label="Tutup tampilan QRIS"
-              
+              className="absolute top-3.5 right-3.5 w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-600 cursor-pointer transition"
             >
-               
+              <X className="w-4 h-4" />
             </button>
-
-            <h3 className="text-base font-bold text-gray-900 mb-1">QRIS Warung.in</h3>
+            <h3 className="text-base font-bold text-gray-900 mb-1">
+              QRIS Warung.in
+            </h3>
             <p className="text-xs text-gray-500 mb-4">
-              Total Tagihan: <span className="font-bold text-gray-900">{formatRupiah(product.subtotal)}</span>
+              Total Tagihan:{" "}
+              <span className="font-bold text-gray-900">
+                {formatRupiah(product.subtotal)}
+              </span>
             </p>
-
             <div className="w-72 h-72 sm:w-80 sm:h-80 relative bg-white border border-gray-200 rounded-xl overflow-hidden mb-4">
               <Image
                 src="/qris.png"
@@ -313,7 +769,6 @@ export default function CheckoutPage() {
                 className="object-contain p-3"
               />
             </div>
-
             <button
               type="button"
               onClick={() => setIsQrisOpen(false)}

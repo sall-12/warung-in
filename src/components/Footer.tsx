@@ -7,25 +7,21 @@ import Image from "next/image";
 export default function Footer() {
   const pathname = usePathname();
 
-  // Sembunyikan Footer di halaman checkout
-  if (pathname === "/checkout") return null;
-  if (pathname === "/keranjang") return null;
-  if (pathname === "/akun") return null;
+  const hiddenRoutes = ["/checkout", "/keranjang", "/akun", "/login", "/register", "/lupa-password",];
+  if (hiddenRoutes.some((route) => pathname.startsWith(route))) return null;
 
   return (
     <footer className="bg-white border-t border-gray-200 mt-12 pt-10 pb-4">
-      {/* ... (Isi kode footer Anda tetap sama persis seperti sebelumnya) ... */}
       <div className="max-w-7xl mx-auto px-6 md:px-12">
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-8 mb-8">
-          
           <div className="col-span-1 md:col-span-2">
             <Link href="/" className="flex items-center gap-2 mb-4">
-              <Image 
-                src="/warungin.png" 
-                alt="Logo Warung.in" 
-                width={120} 
-                height={40} 
-                className="w-[120px] h-auto object-contain" 
+              <Image
+                src="/warungin.png"
+                alt="Logo Warung.in"
+                width={120}
+                height={40}
+                className="w-[120px] h-auto object-contain"
               />
             </Link>
             <p className="text-gray-500 text-sm max-w-sm leading-relaxed">
@@ -50,7 +46,6 @@ export default function Footer() {
               <li><Link href="#" className="hover:text-yellow-500 transition">Syarat & Ketentuan</Link></li>
             </ul>
           </div>
-          
         </div>
 
         <div className="border-t border-gray-100 pt-6 text-center text-xs text-gray-400">

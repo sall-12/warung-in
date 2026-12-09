@@ -53,17 +53,21 @@ export default function KeranjangPage() {
   const totalHarga = selectedItems.reduce((total, item) => total + item.harga * item.qty, 0);
 
   return (
-    <div className="bg-gray-100 min-h-[calc(100vh-80px)] py-6 md:py-8">
+    <div className="bg-gray-100 min-h-screen py-6 md:py-10 font-sans">
       <main className="max-w-7xl mx-auto px-4 sm:px-6 md:px-12">
-        {/* Header: Sejajar di HP (Kembali di kiri, Keranjang di tengah), bertumpuk di Desktop */}
-        <div className="relative flex items-center justify-center md:block mb-6">
+        {/* Header: Tombol Kembali & Judul Keranjang Sejajar (Sama dengan Halaman Alamat) */}
+        <div className="relative flex items-center justify-center md:justify-start md:gap-4 mb-5 md:mb-6 min-h-[28px]">
           <Link
             href="/"
-            className="absolute left-0 md:static inline-flex items-center gap-1 md:gap-1.5 text-gray-600 hover:text-gray-900 font-medium transition cursor-pointer text-sm md:text-base md:mb-4"
+            className="absolute left-0 md:static inline-flex items-center gap-2 text-sm font-medium text-gray-700 hover:text-gray-900 transition cursor-pointer"
           >
-            <ChevronLeft className="w-4 h-4" />
+            <span className="w-7 h-7 rounded-full bg-white border border-gray-200 flex items-center justify-center shadow-2xs">
+              <ChevronLeft className="w-4 h-4 text-gray-700" />
+            </span>
             <span>Kembali</span>
           </Link>
+
+          <span className="hidden md:block h-5 w-px bg-gray-300" />
 
           <h1 className="text-lg md:text-xl font-bold text-gray-900 text-center md:text-left">
             Keranjang
@@ -179,7 +183,7 @@ export default function KeranjangPage() {
           </div>
 
           {/* Kolom Kanan */}
-          <div className="bg-white rounded-xl p-6 shadow-xs sticky top-24">
+          <div className="bg-white rounded-xl p-6 shadow-xs sticky top-8">
             <h2 className="text-base font-bold text-gray-900 mb-4">Ringkasan Belanja</h2>
             <div className="flex items-center justify-between text-sm text-gray-600 mb-6">
               <span>Total</span>

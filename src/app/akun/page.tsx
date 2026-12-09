@@ -23,10 +23,7 @@ export default function AkunPage() {
 
   const [isEditing, setIsEditing] = useState(false);
   const [formData, setFormData] = useState(profile);
-
-  const [activeModal, setActiveModal] = useState<
-    "alamat" | "pesanan" | "sandi" | "logout" | null
-  >(null);
+  const [isLogoutOpen, setIsLogoutOpen] = useState(false);
 
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
@@ -130,7 +127,7 @@ export default function AkunPage() {
 
                     <div className="pt-3.5 grid grid-cols-1 sm:grid-cols-3 gap-1 sm:gap-4">
                       <span className="text-gray-500 font-medium">Email</span>
-                      <span className="sm:col-span-2 text-amber-700 font-semibold text-blue-400 underline-offset-4">
+                      <span className="sm:col-span-2 text-blue-500 font-semibold underline underline-offset-4">
                         {profile.email}
                       </span>
                     </div>
@@ -203,16 +200,13 @@ export default function AkunPage() {
               </div>
             </div>
 
-            {/* 2. Menu: Alamat (Aksen Hijau Pastel) */}
-            <button
-              type="button"
-              onClick={() => setActiveModal("alamat")}
+            {/* 2. Menu: Alamat */}
+            <Link
+              href="/akun/alamat"
               className="w-full bg-white rounded-xl px-5 py-4 flex items-center justify-between shadow-xs border border-gray-100 hover:border-emerald-300 hover:bg-emerald-50/30 transition cursor-pointer group"
             >
               <div className="flex items-center gap-4">
-                <div className="w-10 h-10 rounded-xl bg-[#b6ddb9]/45 text-emerald-700 flex items-center justify-center shrink-0 group-hover:scale-105 transition">
-                  <MapPin className="w-5 h-5" />
-                </div>
+                <MapPin className="w-5 h-5 text-emerald-600 shrink-0 group-hover:scale-110 transition" />
                 <div className="text-left">
                   <span className="block text-sm font-bold text-gray-900">
                     Alamat
@@ -223,18 +217,15 @@ export default function AkunPage() {
                 </div>
               </div>
               <ChevronRight className="w-5 h-5 text-gray-400 group-hover:text-emerald-600 group-hover:translate-x-0.5 transition" />
-            </button>
+            </Link>
 
-            {/* 3. Menu: Pesanan Saya (Aksen Kuning Warung.in) */}
-            <button
-              type="button"
-              onClick={() => setActiveModal("pesanan")}
+            {/* 3. Menu: Pesanan Saya */}
+            <Link
+              href="/akun/pesanan"
               className="w-full bg-white rounded-xl px-5 py-4 flex items-center justify-between shadow-xs border border-gray-100 hover:border-yellow-400 hover:bg-yellow-50/40 transition cursor-pointer group"
             >
               <div className="flex items-center gap-4">
-                <div className="w-10 h-10 rounded-xl bg-yellow-100 text-amber-600 flex items-center justify-center shrink-0 group-hover:scale-105 transition">
-                  <ClipboardList className="w-5 h-5" />
-                </div>
+                <ClipboardList className="w-5 h-5 text-amber-500 shrink-0 group-hover:scale-110 transition" />
                 <div className="text-left">
                   <span className="block text-sm font-bold text-gray-900">
                     Pesanan Saya
@@ -245,18 +236,15 @@ export default function AkunPage() {
                 </div>
               </div>
               <ChevronRight className="w-5 h-5 text-gray-400 group-hover:text-amber-600 group-hover:translate-x-0.5 transition" />
-            </button>
+            </Link>
 
-            {/* 4. Menu: Ganti Kata Sandi (Aksen Biru) */}
-            <button
-              type="button"
-              onClick={() => setActiveModal("sandi")}
+            {/* 4. Menu: Ganti Kata Sandi */}
+            <Link
+              href="/akun/ubah-password"
               className="w-full bg-white rounded-xl px-5 py-4 flex items-center justify-between shadow-xs border border-gray-100 hover:border-blue-300 hover:bg-blue-50/30 transition cursor-pointer group"
             >
               <div className="flex items-center gap-4">
-                <div className="w-10 h-10 rounded-xl bg-blue-100 text-blue-600 flex items-center justify-center shrink-0 group-hover:scale-105 transition">
-                  <Lock className="w-5 h-5" />
-                </div>
+                <Lock className="w-5 h-5 text-blue-600 shrink-0 group-hover:scale-110 transition" />
                 <div className="text-left">
                   <span className="block text-sm font-bold text-gray-900">
                     Ganti Kata Sandi
@@ -267,18 +255,16 @@ export default function AkunPage() {
                 </div>
               </div>
               <ChevronRight className="w-5 h-5 text-gray-400 group-hover:text-blue-600 group-hover:translate-x-0.5 transition" />
-            </button>
+            </Link>
 
-            {/* 5. Menu: Log Out (Aksen Merah) */}
+            {/* 5. Menu: Log Out */}
             <button
               type="button"
-              onClick={() => setActiveModal("logout")}
+              onClick={() => setIsLogoutOpen(true)}
               className="w-full bg-white rounded-xl px-5 py-4 flex items-center justify-between shadow-xs border border-gray-100 hover:border-red-300 hover:bg-red-50/40 transition cursor-pointer group"
             >
               <div className="flex items-center gap-4">
-                <div className="w-10 h-10 rounded-xl bg-red-100 text-red-600 flex items-center justify-center shrink-0 group-hover:scale-105 transition">
-                  <LogOut className="w-5 h-5" />
-                </div>
+                <LogOut className="w-5 h-5 text-red-600 shrink-0 group-hover:scale-110 transition" />
                 <div className="text-left">
                   <span className="block text-sm font-bold text-red-600">
                     Log Out
@@ -294,132 +280,47 @@ export default function AkunPage() {
         </div>
       </main>
 
-      {/* Modal Interaktif untuk Sub-Menu */}
-      {activeModal && (
+      {/* Modal Konfirmasi Log Out */}
+      {isLogoutOpen && (
         <div
-          onClick={() => setActiveModal(null)}
+          onClick={() => setIsLogoutOpen(false)}
           className="fixed inset-0 bg-black/45 z-50 flex items-center justify-center p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-2xl max-w-md w-full p-6 shadow-lg relative"
+            className="bg-white rounded-2xl max-w-md w-full p-6 shadow-lg relative text-center"
           >
             <button
               type="button"
-              onClick={() => setActiveModal(null)}
+              onClick={() => setIsLogoutOpen(false)}
               aria-label="Tutup"
               className="absolute top-4 right-4 text-gray-400 hover:text-gray-700 cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
 
-            {activeModal === "alamat" && (
-              <div>
-                <h3 className="text-base font-bold text-gray-900 mb-3">
-                  Alamat Tersimpan
-                </h3>
-                <div className="border border-emerald-300 bg-emerald-50/50 rounded-xl p-4 text-xs sm:text-sm space-y-1 mb-4">
-                  <p className="font-bold text-gray-900">
-                    {profile.nama} ({profile.noHp})
-                  </p>
-                  <p className="text-gray-600 leading-relaxed">
-                    Jalan Bojong Salak, RT.3/RW.22, Cilampeni, Katapang, Kab.
-                    Bandung, Jawa Barat 40921, Indonesia
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveModal(null)}
-                  className="w-full bg-yellow-400 hover:bg-yellow-500 text-white font-bold text-sm py-2.5 rounded-full transition cursor-pointer"
-                >
-                  Tutup
-                </button>
-              </div>
-            )}
-
-            {activeModal === "pesanan" && (
-              <div>
-                <h3 className="text-base font-bold text-gray-900 mb-3">
-                  Pesanan Saya
-                </h3>
-                <div className="border border-yellow-200 bg-yellow-50/40 rounded-xl p-4 text-xs sm:text-sm mb-4 space-y-2">
-                  <div className="flex justify-between items-center">
-                    <span className="font-bold text-gray-800">OrderID #1</span>
-                    <span className="px-2.5 py-0.5 rounded-full bg-yellow-400/20 text-amber-800 font-bold text-xs">
-                      Diproses
-                    </span>
-                  </div>
-                  <p className="text-gray-600">Indomie goreng (3x)</p>
-                  <p className="font-bold text-gray-900">Total: Rp9.000</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveModal(null)}
-                  className="w-full bg-yellow-400 hover:bg-yellow-500 text-white font-bold text-sm py-2.5 rounded-full transition cursor-pointer"
-                >
-                  Tutup
-                </button>
-              </div>
-            )}
-
-            {activeModal === "sandi" && (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  setActiveModal(null);
-                }}
-                className="space-y-3"
+            <h3 className="text-base font-bold text-gray-900 mb-2">
+              Keluar dari Akun?
+            </h3>
+            <p className="text-xs sm:text-sm text-gray-500 mb-6">
+              Anda perlu masuk kembali untuk melihat keranjang dan riwayat
+              pesanan.
+            </p>
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={() => setIsLogoutOpen(false)}
+                className="flex-1 border border-gray-300 text-gray-700 font-semibold text-sm py-2 rounded-full hover:bg-gray-50 transition cursor-pointer"
               >
-                <h3 className="text-base font-bold text-gray-900 mb-2">
-                  Ganti Kata Sandi
-                </h3>
-                <input
-                  type="password"
-                  required
-                  placeholder="Kata sandi lama"
-                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-yellow-400"
-                />
-                <input
-                  type="password"
-                  required
-                  placeholder="Kata sandi baru"
-                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-yellow-400"
-                />
-                <button
-                  type="submit"
-                  className="w-full bg-yellow-400 hover:bg-yellow-500 text-white font-bold text-sm py-2.5 rounded-full transition cursor-pointer mt-2"
-                >
-                  Simpan Kata Sandi
-                </button>
-              </form>
-            )}
-
-            {activeModal === "logout" && (
-              <div className="text-center">
-                <h3 className="text-base font-bold text-gray-900 mb-2">
-                  Keluar dari Akun?
-                </h3>
-                <p className="text-xs sm:text-sm text-gray-500 mb-6">
-                  Anda perlu masuk kembali untuk melihat keranjang dan riwayat
-                  pesanan.
-                </p>
-                <div className="flex gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setActiveModal(null)}
-                    className="flex-1 border border-gray-300 text-gray-700 font-semibold text-sm py-2 rounded-full hover:bg-gray-50 transition cursor-pointer"
-                  >
-                    Batal
-                  </button>
-                  <Link
-                    href="/"
-                    className="flex-1 bg-red-500 hover:bg-red-600 text-white font-bold text-sm py-2 rounded-full transition flex items-center justify-center"
-                  >
-                    Log Out
-                  </Link>
-                </div>
-              </div>
-            )}
+                Batal
+              </button>
+              <Link
+                href="/login"
+                className="flex-1 bg-red-500 hover:bg-red-600 text-white font-bold text-sm py-2 rounded-full transition flex items-center justify-center"
+              >
+                Log Out
+              </Link>
+            </div>
           </div>
         </div>
       )}
