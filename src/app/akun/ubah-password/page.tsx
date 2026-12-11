@@ -176,7 +176,7 @@ export default function UbahPasswordPage() {
             <span className="w-7 h-7 rounded-full bg-white border border-gray-200 group-hover:border-yellow-400 group-hover:bg-yellow-50 flex items-center justify-center shadow-2xs transition">
               <ChevronLeft className="w-4 h-4 text-gray-700 group-hover:text-amber-600" />
             </span>
-            <span>Kembali</span>
+            
           </Link>
 
           <span className="hidden md:block h-5 w-px bg-gray-300" />

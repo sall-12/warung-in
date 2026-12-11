@@ -10,7 +10,7 @@ export default function Navbar() {
   const pathname = usePathname();
   const { totalItems } = useCart();
 
-  const hiddenRoutes = ["/checkout", "/keranjang", "/akun", "/login", "/register", "/lupa-password",];
+  const hiddenRoutes = ["/checkout", "/keranjang", "/akun", "/login", "/register", "/lupa-password", "/admin"];
   if (hiddenRoutes.some((route) => pathname.startsWith(route))) return null;
 
   return (

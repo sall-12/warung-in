@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import {
@@ -11,6 +11,12 @@ import {
   CreditCard,
   ClipboardList,
 } from "lucide-react";
+import {
+  getStoredOrders,
+  getServerOrdersSnapshot,
+  subscribeOrders,
+  mapAdminToBuyerStatus,
+} from "@/lib/orderStore";
 
 type OrderStatus =
   | "Menunggu Konfirmasi"
@@ -44,39 +50,43 @@ const STATUS_TABS: ("Semua" | OrderStatus)[] = [
   "Selesai",
 ];
 
-const INITIAL_ORDERS: Order[] = [
-  {
-    id: "OrderID #1",
-    status: "Menunggu Konfirmasi",
-    tanggal: "09 Des 2026, 08:10 WIB",
-    metodePembayaran: "Transfer Bank (BCA)",
-    opsiPengiriman: "Diantar",
-    alamat:
-      "Faishal Thoriq Muhamad (+62) 890 1234 4321 — Jalan Bojong Salak, RT.3/RW.22, Cilampeni, Katapang, Kab. Bandung",
-    items: [
-      {
-        nama: "Indomie Goreng",
-        qty: 3,
-        harga: 3000,
-        gambar: "",
-      },
-    ],
-    subtotal: 9000,
-  },
-];
-
 export default function PesananSayaPage() {
+  const sharedOrders = useSyncExternalStore(
+    subscribeOrders,
+    getStoredOrders,
+    getServerOrdersSnapshot
+  );
+
   const [selectedStatus, setSelectedStatus] = useState<"Semua" | OrderStatus>(
     "Semua"
   );
-  const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
+  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+
+  const orders: Order[] = sharedOrders.map((item) => ({
+    id: item.id,
+    status: mapAdminToBuyerStatus(item.adminStatus),
+    tanggal: `${item.tanggal}, ${item.waktu}`,
+    metodePembayaran: item.metodePembayaran,
+    opsiPengiriman: item.opsiPengiriman,
+    alamat: `${item.customerName} ${item.customerPhone} — ${item.alamat}`,
+    items: item.items.map((p) => ({
+      nama: p.nama,
+      qty: p.qty,
+      harga: p.harga,
+      gambar: p.gambar || "",
+    })),
+    subtotal: item.subtotal,
+  }));
 
   const formatRupiah = (angka: number) => "Rp" + angka.toLocaleString("id-ID");
 
   const filteredOrders =
     selectedStatus === "Semua"
-      ? INITIAL_ORDERS
-      : INITIAL_ORDERS.filter((order) => order.status === selectedStatus);
+      ? orders
+      : orders.filter((order) => order.status === selectedStatus);
+
+  const selectedOrder =
+    orders.find((order) => order.id === selectedOrderId) || null;
 
   const getStatusBadgeStyle = (status: OrderStatus) => {
     switch (status) {
@@ -103,7 +113,7 @@ export default function PesananSayaPage() {
             <span className="w-7 h-7 rounded-full bg-white border border-gray-200 group-hover:border-yellow-400 group-hover:bg-yellow-50 flex items-center justify-center shadow-2xs transition">
               <ChevronLeft className="w-4 h-4 text-gray-700 group-hover:text-amber-600" />
             </span>
-            <span>Kembali</span>
+            
           </Link>
 
           <span className="hidden md:block h-5 w-px bg-gray-300" />
@@ -180,7 +190,9 @@ export default function PesananSayaPage() {
                           <span className="text-xs sm:text-sm font-bold text-gray-900">
                             {order.id}
                           </span>
-                          <span className="text-gray-300 hidden sm:inline">|</span>
+                          <span className="text-gray-300 hidden sm:inline">
+                            |
+                          </span>
                           <span className="text-[11px] sm:text-xs text-gray-500 hidden sm:inline">
                             {order.tanggal}
                           </span>
@@ -199,7 +211,7 @@ export default function PesananSayaPage() {
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                         <div className="flex items-center gap-3.5 sm:gap-4">
                           <div className="w-16 h-16 sm:w-20 sm:h-20 border border-amber-100 rounded-xl bg-gradient-to-b from-amber-50/70 to-gray-50 flex items-center justify-center relative overflow-hidden shrink-0">
-                            {firstItem.gambar ? (
+                            {firstItem?.gambar ? (
                               <Image
                                 src={
                                   firstItem.gambar.startsWith("/")
@@ -220,10 +232,10 @@ export default function PesananSayaPage() {
                           <div>
                             <div className="flex items-center gap-2.5 text-xs sm:text-sm">
                               <span className="font-semibold text-gray-900">
-                                {firstItem.nama}
+                                {firstItem?.nama}
                               </span>
                               <span className="px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 text-xs font-semibold">
-                                x{firstItem.qty}
+                                x{firstItem?.qty}
                               </span>
                             </div>
 
@@ -248,7 +260,7 @@ export default function PesananSayaPage() {
 
                           <button
                             type="button"
-                            onClick={() => setSelectedOrder(order)}
+                            onClick={() => setSelectedOrderId(order.id)}
                             className="px-6 py-2 rounded-full bg-yellow-400 hover:bg-yellow-500 active:scale-[0.99] text-white font-bold text-xs sm:text-sm transition shadow-2xs cursor-pointer"
                           >
                             Detail
@@ -267,7 +279,7 @@ export default function PesananSayaPage() {
       {/* Modal Detail Pesanan */}
       {selectedOrder && (
         <div
-          onClick={() => setSelectedOrder(null)}
+          onClick={() => setSelectedOrderId(null)}
           className="fixed inset-0 bg-black/45 z-50 flex items-center justify-center p-4"
         >
           <div
@@ -277,7 +289,7 @@ export default function PesananSayaPage() {
             <div className="p-6">
               <button
                 type="button"
-                onClick={() => setSelectedOrder(null)}
+                onClick={() => setSelectedOrderId(null)}
                 aria-label="Tutup"
                 className="absolute top-4 right-4 text-gray-400 hover:text-gray-700 cursor-pointer"
               >
@@ -355,7 +367,7 @@ export default function PesananSayaPage() {
 
               <button
                 type="button"
-                onClick={() => setSelectedOrder(null)}
+                onClick={() => setSelectedOrderId(null)}
                 className="w-full bg-yellow-400 hover:bg-yellow-500 text-white font-bold text-sm py-2.5 rounded-full transition cursor-pointer"
               >
                 Tutup

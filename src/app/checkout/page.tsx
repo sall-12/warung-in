@@ -145,8 +145,9 @@ export default function CheckoutPage() {
           <Link
             href="/keranjang"
             className="flex items-center gap-1.5 text-gray-600 hover:text-gray-900 font-medium transition cursor-pointer text-sm md:text-base"
-          >
-            <ChevronLeft className="w-4 h-4" />
+          ><span className="w-7 h-7 rounded-full bg-white border border-gray-200 group-hover:border-yellow-400 group-hover:bg-yellow-50 flex items-center justify-center shadow-2xs transition">
+              <ChevronLeft className="w-4 h-4 text-gray-700 group-hover:text-amber-600" />
+            </span>
             Kembali
           </Link>
 

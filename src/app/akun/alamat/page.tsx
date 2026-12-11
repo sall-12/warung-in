@@ -93,7 +93,7 @@ export default function AlamatPage() {
             <span className="w-7 h-7 rounded-full bg-white border border-gray-200 flex items-center justify-center shadow-2xs">
               <ChevronLeft className="w-4 h-4 text-gray-700" />
             </span>
-            <span>Kembali</span>
+            
           </Link>
 
           <span className="hidden md:block h-5 w-px bg-gray-300" />

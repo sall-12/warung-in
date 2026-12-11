@@ -1,9 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
 import { Trash2, Plus, Minus, Check, ChevronLeft } from "lucide-react";
+import { supabase } from "@/lib/supabase";
 
 interface CartItem {
   id: number;
@@ -20,7 +22,9 @@ const INITIAL_CART: CartItem[] = [
 ];
 
 export default function KeranjangPage() {
+  const router = useRouter();
   const [items, setItems] = useState<CartItem[]>(INITIAL_CART);
+  const [isCheckingAuth, setIsCheckingAuth] = useState(false);
 
   const formatRupiah = (angka: number) => "Rp " + angka.toLocaleString("id-ID");
 
@@ -52,6 +56,22 @@ export default function KeranjangPage() {
   const selectedItems = items.filter((item) => item.selected);
   const totalHarga = selectedItems.reduce((total, item) => total + item.harga * item.qty, 0);
 
+  const handleBeli = async () => {
+    if (selectedItems.length === 0 || isCheckingAuth) return;
+
+    setIsCheckingAuth(true);
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+
+    if (!session) {
+      router.push("/login?redirect=/checkout");
+      return;
+    }
+
+    router.push("/checkout");
+  };
+
   return (
     <div className="bg-gray-100 min-h-screen py-6 md:py-10 font-sans">
       <main className="max-w-7xl mx-auto px-4 sm:px-6 md:px-12">
@@ -64,7 +84,6 @@ export default function KeranjangPage() {
             <span className="w-7 h-7 rounded-full bg-white border border-gray-200 flex items-center justify-center shadow-2xs">
               <ChevronLeft className="w-4 h-4 text-gray-700" />
             </span>
-            <span>Kembali</span>
           </Link>
 
           <span className="hidden md:block h-5 w-px bg-gray-300" />
@@ -190,15 +209,14 @@ export default function KeranjangPage() {
               <span className="font-bold text-gray-900">{formatRupiah(totalHarga)}</span>
             </div>
 
-            <Link href="/checkout" className="block w-full">
-              <button
-                type="button"
-                disabled={selectedItems.length === 0}
-                className="w-full bg-yellow-400 hover:bg-yellow-500 disabled:bg-gray-300 text-white font-bold text-sm py-2.5 rounded-full transition shadow-xs cursor-pointer"
-              >
-                Beli {selectedItems.length > 0 ? `(${selectedItems.length})` : ""}
-              </button>
-            </Link>
+            <button
+              type="button"
+              onClick={handleBeli}
+              disabled={selectedItems.length === 0 || isCheckingAuth}
+              className="w-full bg-yellow-400 hover:bg-yellow-500 disabled:bg-gray-300 text-white font-bold text-sm py-2.5 rounded-full transition shadow-xs cursor-pointer"
+            >
+              Beli {selectedItems.length > 0 ? `(${selectedItems.length})` : ""}
+            </button>
           </div>
         </div>
       </main>
