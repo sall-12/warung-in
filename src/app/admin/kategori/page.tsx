@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import {
   ShoppingBag,
   Layers,
@@ -19,89 +20,52 @@ import {
   ChevronDown,
   Package,
   Tag,
+  AlertCircle,
 } from "lucide-react";
+import { supabase } from "@/lib/supabase";
 import LoadingPopup from "@/components/LoadingPopup";
 
 interface CategoryItem {
-  id: number;
+  id: string;
   nama: string;
 }
 
 interface ProductItem {
-  id: number;
+  id: string;
   nama: string;
-  kategoriId: number;
+  category_id: string | null;
   harga: number;
+  harga_modal: number;
   stok: number;
-  gambar: string;
+  gambar_url: string | null;
 }
 
-const INITIAL_CATEGORIES: CategoryItem[] = [
-  { id: 1, nama: "Makanan Instan" },
-  { id: 2, nama: "Sembako" },
-  { id: 3, nama: "Minuman" },
-  { id: 4, nama: "Sayur & Buah" },
-  { id: 5, nama: "Kebutuhan Rumah" },
-];
-
-const INITIAL_PRODUCTS: ProductItem[] = [
-  {
-    id: 1,
-    nama: "Indomie Goreng",
-    kategoriId: 1,
-    harga: 3000,
-    stok: 100,
-    gambar: "",
-  },
-  {
-    id: 2,
-    nama: "Minyak Goreng Bimoli 2L",
-    kategoriId: 2,
-    harga: 36000,
-    stok: 45,
-    gambar: "",
-  },
-  {
-    id: 3,
-    nama: "Beras Premium 5kg",
-    kategoriId: 2,
-    harga: 74000,
-    stok: 28,
-    gambar: "",
-  },
-  {
-    id: 4,
-    nama: "Teh Pucuk Harum 350ml",
-    kategoriId: 3,
-    harga: 4000,
-    stok: 80,
-    gambar: "",
-  },
-];
-
 export default function AdminKategoriProdukPage() {
-  const [categories, setCategories] =
-    useState<CategoryItem[]>(INITIAL_CATEGORIES);
-  const [products, setProducts] = useState<ProductItem[]>(INITIAL_PRODUCTS);
+  const router = useRouter();
+  const [categories, setCategories] = useState<CategoryItem[]>([]);
+  const [products, setProducts] = useState<ProductItem[]>([]);
+  const [isInitialLoading, setIsInitialLoading] = useState(true);
+  const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
   // Filter & Search
-  const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<
-    number | "ALL"
-  >("ALL");
+  const [selectedCategoryFilter, setSelectedCategoryFilter] =
+    useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedProductIds, setSelectedProductIds] = useState<number[]>([]);
+  const [selectedProductIds, setSelectedProductIds] = useState<string[]>([]);
 
   // Modal Tambah / Edit Produk
   const [isProductModalOpen, setIsProductModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<ProductItem | null>(
     null
   );
+  const [selectedImageFile, setSelectedImageFile] = useState<File | null>(null);
   const [productForm, setProductForm] = useState({
     nama: "",
-    kategoriId: INITIAL_CATEGORIES[0]?.id || 1,
+    category_id: "",
     harga: "",
+    harga_modal: "",
     stok: "",
-    gambar: "",
+    gambar_url: "",
   });
 
   // Modal Tambah & Kelola Kategori
@@ -123,14 +87,63 @@ export default function AdminKategoriProdukPage() {
   const formatRupiah = (angka: number) =>
     "Rp" + angka.toLocaleString("id-ID");
 
-  const getCategoryName = (kategoriId: number) =>
-    categories.find((c) => c.id === kategoriId)?.nama || "Umum";
+  const getCategoryName = (categoryId: string | null) =>
+    categories.find((c) => c.id === categoryId)?.nama || "Umum";
+
+  // Ambil data kategori & produk dari Supabase
+  useEffect(() => {
+    let isMounted = true;
+
+    const initData = async () => {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      if (!user) {
+        if (isMounted) router.replace("/login");
+        return;
+      }
+
+      const [catRes, prodRes] = await Promise.all([
+        supabase
+          .from("categories")
+          .select("id, nama")
+          .order("created_at", { ascending: true }),
+        supabase
+          .from("products")
+          .select("id, nama, category_id, harga, harga_modal, stok, gambar_url")
+          .order("created_at", { ascending: false }),
+      ]);
+
+      if (!isMounted) return;
+
+      if (catRes.error) {
+        setErrorBanner("Gagal memuat kategori: " + catRes.error.message);
+      } else {
+        setCategories(catRes.data || []);
+      }
+
+      if (prodRes.error) {
+        setErrorBanner("Gagal memuat produk: " + prodRes.error.message);
+      } else {
+        setProducts(prodRes.data || []);
+      }
+
+      setIsInitialLoading(false);
+    };
+
+    initData();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [router]);
 
   // Hasil Filter Produk
   const filteredProducts = products.filter((item) => {
     const matchCategory =
       selectedCategoryFilter === "ALL" ||
-      item.kategoriId === selectedCategoryFilter;
+      item.category_id === selectedCategoryFilter;
     const matchSearch = item.nama
       .toLowerCase()
       .includes(searchQuery.toLowerCase().trim());
@@ -150,7 +163,7 @@ export default function AdminKategoriProdukPage() {
     }
   };
 
-  const toggleSelectOne = (id: number) => {
+  const toggleSelectOne = (id: string) => {
     setSelectedProductIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
     );
@@ -158,26 +171,32 @@ export default function AdminKategoriProdukPage() {
 
   // Buka Modal Tambah Produk
   const openAddProductModal = () => {
+    setErrorBanner(null);
     setEditingProduct(null);
+    setSelectedImageFile(null);
     setProductForm({
       nama: "",
-      kategoriId: categories[0]?.id || 1,
+      category_id: categories[0]?.id || "",
       harga: "",
+      harga_modal: "",
       stok: "",
-      gambar: "",
+      gambar_url: "",
     });
     setIsProductModalOpen(true);
   };
 
   // Buka Modal Edit Produk
   const openEditProductModal = (product: ProductItem) => {
+    setErrorBanner(null);
     setEditingProduct(product);
+    setSelectedImageFile(null);
     setProductForm({
       nama: product.nama,
-      kategoriId: product.kategoriId,
+      category_id: product.category_id || categories[0]?.id || "",
       harga: String(product.harga),
+      harga_modal: String(product.harga_modal || 0),
       stok: String(product.stok),
-      gambar: product.gambar,
+      gambar_url: product.gambar_url || "",
     });
     setIsProductModalOpen(true);
   };
@@ -185,51 +204,106 @@ export default function AdminKategoriProdukPage() {
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setSelectedImageFile(file);
     const previewUrl = URL.createObjectURL(file);
-    setProductForm((prev) => ({ ...prev, gambar: previewUrl }));
+    setProductForm((prev) => ({ ...prev, gambar_url: previewUrl }));
+  };
+
+  // Upload file gambar ke Supabase Storage bucket "produk"
+  const uploadProductImageToSupabase = async (
+    file: File
+  ): Promise<string | null> => {
+    const fileExt = file.name.split(".").pop() || "jpg";
+    const fileName = `${Date.now()}-${Math.random()
+      .toString(36)
+      .substring(2, 8)}.${fileExt}`;
+
+    const { error: uploadError } = await supabase.storage
+      .from("produk")
+      .upload(fileName, file, {
+        cacheControl: "3600",
+        upsert: false,
+      });
+
+    if (uploadError) {
+      throw new Error("Gagal upload gambar: " + uploadError.message);
+    }
+
+    const { data } = supabase.storage.from("produk").getPublicUrl(fileName);
+    return data.publicUrl;
   };
 
   const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     const parsedHarga = Number(productForm.harga) || 0;
+    const parsedHargaModal = Number(productForm.harga_modal) || 0;
     const parsedStok = Number(productForm.stok) || 0;
+    const trimmedNama = productForm.nama.trim();
 
+    if (!trimmedNama) return;
+
+    setErrorBanner(null);
     setIsProductModalOpen(false);
     setLoadingMsg({
       title: editingProduct ? "Memperbarui Produk..." : "Menambah Produk...",
       subtitle: "Data produk sedang disimpan ke katalog Warung.in.",
     });
     setIsLoading(true);
-    await new Promise((resolve) => setTimeout(resolve, 750));
 
-    if (editingProduct) {
-      setProducts((prev) =>
-        prev.map((item) =>
-          item.id === editingProduct.id
-            ? {
-                ...item,
-                nama: productForm.nama.trim(),
-                kategoriId: Number(productForm.kategoriId),
-                harga: parsedHarga,
-                stok: parsedStok,
-                gambar: productForm.gambar,
-              }
-            : item
-        )
-      );
-    } else {
-      const created: ProductItem = {
-        id: Date.now(),
-        nama: productForm.nama.trim(),
-        kategoriId: Number(productForm.kategoriId),
+    try {
+      let finalGambarUrl: string | null = editingProduct
+        ? editingProduct.gambar_url
+        : null;
+
+      if (selectedImageFile) {
+        finalGambarUrl = await uploadProductImageToSupabase(selectedImageFile);
+      }
+
+      const payload = {
+        nama: trimmedNama,
+        category_id: productForm.category_id || null,
         harga: parsedHarga,
+        harga_modal: parsedHargaModal,
         stok: parsedStok,
-        gambar: productForm.gambar,
+        gambar_url: finalGambarUrl,
       };
-      setProducts((prev) => [created, ...prev]);
-    }
 
-    setIsLoading(false);
+      if (editingProduct) {
+        const { data, error } = await supabase
+          .from("products")
+          .update(payload)
+          .eq("id", editingProduct.id)
+          .select("id, nama, category_id, harga, harga_modal, stok, gambar_url")
+          .single();
+
+        if (error) throw new Error(error.message);
+
+        if (data) {
+          setProducts((prev) =>
+            prev.map((item) => (item.id === editingProduct.id ? data : item))
+          );
+        }
+      } else {
+        const { data, error } = await supabase
+          .from("products")
+          .insert(payload)
+          .select("id, nama, category_id, harga, harga_modal, stok, gambar_url")
+          .single();
+
+        if (error) throw new Error(error.message);
+
+        if (data) {
+          setProducts((prev) => [data, ...prev]);
+        }
+      }
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error ? err.message : "Terjadi kesalahan saat menyimpan.";
+      setErrorBanner(message);
+    } finally {
+      setSelectedImageFile(null);
+      setIsLoading(false);
+    }
   };
 
   const handleAddCategory = async (e: React.FormEvent) => {
@@ -237,25 +311,54 @@ export default function AdminKategoriProdukPage() {
     const trimmed = newCategoryName.trim();
     if (!trimmed) return;
 
+    setErrorBanner(null);
     setLoadingMsg({
       title: "Menambah Kategori...",
       subtitle: `Kategori "${trimmed}" sedang ditambahkan.`,
     });
     setIsLoading(true);
-    await new Promise((resolve) => setTimeout(resolve, 650));
 
-    const created: CategoryItem = {
-      id: Date.now(),
-      nama: trimmed,
-    };
-    setCategories((prev) => [...prev, created]);
-    setNewCategoryName("");
+    const { data, error } = await supabase
+      .from("categories")
+      .insert({ nama: trimmed })
+      .select("id, nama")
+      .single();
+
     setIsLoading(false);
+
+    if (error) {
+      setErrorBanner(
+        error.code === "23505"
+          ? `Kategori "${trimmed}" sudah ada.`
+          : "Gagal menambah kategori: " + error.message
+      );
+      return;
+    }
+
+    if (data) {
+      setCategories((prev) => [...prev, data]);
+      setNewCategoryName("");
+    }
   };
 
-  const handleDeleteCategory = (categoryId: number) => {
-    if (categories.length <= 1) return;
+  const handleDeleteCategory = async (categoryId: string) => {
+    setErrorBanner(null);
+    const { error } = await supabase
+      .from("categories")
+      .delete()
+      .eq("id", categoryId);
+
+    if (error) {
+      setErrorBanner("Gagal menghapus kategori: " + error.message);
+      return;
+    }
+
     setCategories((prev) => prev.filter((c) => c.id !== categoryId));
+    setProducts((prev) =>
+      prev.map((p) =>
+        p.category_id === categoryId ? { ...p, category_id: null } : p
+      )
+    );
     if (selectedCategoryFilter === categoryId) {
       setSelectedCategoryFilter("ALL");
     }
@@ -265,27 +368,54 @@ export default function AdminKategoriProdukPage() {
     if (!deleteTarget) return;
     const target = deleteTarget;
     setDeleteTarget(null);
+    setErrorBanner(null);
 
     setLoadingMsg({
       title: "Menghapus Produk...",
-      subtitle: "Sedang menghapus data dari daftar.",
+      subtitle: "Sedang menghapus data dari database.",
     });
     setIsLoading(true);
-    await new Promise((resolve) => setTimeout(resolve, 650));
 
     if (target.type === "single") {
+      const { error } = await supabase
+        .from("products")
+        .delete()
+        .eq("id", target.product.id);
+
+      setIsLoading(false);
+
+      if (error) {
+        setErrorBanner("Gagal menghapus produk: " + error.message);
+        return;
+      }
+
       setProducts((prev) => prev.filter((p) => p.id !== target.product.id));
       setSelectedProductIds((prev) =>
         prev.filter((id) => id !== target.product.id)
       );
     } else {
+      const { error } = await supabase
+        .from("products")
+        .delete()
+        .in("id", selectedProductIds);
+
+      setIsLoading(false);
+
+      if (error) {
+        setErrorBanner("Gagal menghapus produk terpilih: " + error.message);
+        return;
+      }
+
       setProducts((prev) =>
         prev.filter((p) => !selectedProductIds.includes(p.id))
       );
       setSelectedProductIds([]);
     }
+  };
 
-    setIsLoading(false);
+  const handleLogout = async () => {
+    await supabase.auth.signOut();
+    router.replace("/login");
   };
 
   return (
@@ -348,18 +478,36 @@ export default function AdminKategoriProdukPage() {
             <span>Setting</span>
           </Link>
 
-          <Link
-            href="/login"
-            className="flex items-center gap-3 px-4 py-2.5 rounded-xl text-red-600 hover:bg-red-50 font-semibold text-sm transition"
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-red-600 hover:bg-red-50 font-semibold text-sm transition cursor-pointer"
           >
             <LogOut className="w-4 h-4" />
             <span>Log Out</span>
-          </Link>
+          </button>
         </div>
       </aside>
 
       {/* Area Konten Utama */}
       <main className="flex-1 p-4 sm:p-6 md:p-8 max-w-7xl mx-auto w-full space-y-5">
+        {/* Alert Error Jika Ada */}
+        {errorBanner && (
+          <div className="bg-red-50 border border-red-200 text-red-700 rounded-2xl px-4 py-3 text-xs sm:text-sm flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
+              <span>{errorBanner}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setErrorBanner(null)}
+              className="text-red-400 hover:text-red-700 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
         {/* 1. Bar Atas: Dropdown Kategori, Search Bar & Tombol Tambah */}
         <div className="bg-white rounded-2xl border border-gray-200/80 p-3.5 sm:px-5 sm:py-4 shadow-2xs flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
           {/* Kiri: Dropdown Filter Kategori */}
@@ -367,11 +515,7 @@ export default function AdminKategoriProdukPage() {
             <select
               aria-label="Filter Kategori"
               value={selectedCategoryFilter}
-              onChange={(e) =>
-                setSelectedCategoryFilter(
-                  e.target.value === "ALL" ? "ALL" : Number(e.target.value)
-                )
-              }
+              onChange={(e) => setSelectedCategoryFilter(e.target.value)}
               className="w-full lg:w-44 appearance-none bg-white border border-gray-300 hover:border-yellow-400 focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 rounded-full py-2 pl-4 pr-9 text-xs sm:text-sm font-medium text-gray-700 focus:outline-none transition cursor-pointer"
             >
               <option value="ALL">Semua Kategori</option>
@@ -434,7 +578,7 @@ export default function AdminKategoriProdukPage() {
               </span>
             </div>
             <p className="text-2xl sm:text-3xl font-extrabold text-amber-500">
-              {categories.length}
+              {isInitialLoading ? "-" : categories.length}
             </p>
           </button>
 
@@ -450,7 +594,7 @@ export default function AdminKategoriProdukPage() {
               Produk
             </p>
             <p className="text-2xl sm:text-3xl font-extrabold text-gray-900">
-              {products.length}
+              {isInitialLoading ? "-" : products.length}
             </p>
           </button>
         </div>
@@ -482,7 +626,7 @@ export default function AdminKategoriProdukPage() {
               aria-label="Pilih semua produk"
               className="w-4 h-4 rounded border-gray-300 text-yellow-400 focus:ring-yellow-400 cursor-pointer"
             />
-          </div>
+          </div>  
           <div className="col-span-5">Nama Produk</div>
           <div className="col-span-2 text-center">Harga</div>
           <div className="col-span-2 text-center">Stok</div>
@@ -490,7 +634,25 @@ export default function AdminKategoriProdukPage() {
         </div>
 
         {/* 4. Daftar Baris Produk */}
-        {filteredProducts.length === 0 ? (
+        {isInitialLoading ? (
+          <div className="space-y-3">
+            {[1, 2, 3].map((n) => (
+              <div
+                key={n}
+                className="bg-white rounded-2xl border border-gray-200/80 p-5 animate-pulse flex items-center justify-between"
+              >
+                <div className="flex items-center gap-4">
+                  <div className="w-14 h-14 rounded-xl bg-gray-200" />
+                  <div className="space-y-2">
+                    <div className="h-4 w-40 bg-gray-200 rounded" />
+                    <div className="h-3 w-24 bg-gray-100 rounded" />
+                  </div>
+                </div>
+                <div className="h-7 w-20 bg-gray-200 rounded-lg" />
+              </div>
+            ))}
+          </div>
+        ) : filteredProducts.length === 0 ? (
           <div className="bg-white rounded-2xl border border-gray-200/80 p-12 flex flex-col items-center justify-center text-center">
             <Package className="w-10 h-10 text-gray-300 mb-2" />
             <p className="text-sm font-semibold text-gray-600">
@@ -524,9 +686,9 @@ export default function AdminKategoriProdukPage() {
                     />
 
                     <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl border border-gray-200 bg-gray-50 flex items-center justify-center relative overflow-hidden shrink-0">
-                      {product.gambar ? (
+                      {product.gambar_url ? (
                         <Image
-                          src={product.gambar}
+                          src={product.gambar_url}
                           alt={product.nama}
                           fill
                           unoptimized
@@ -545,7 +707,7 @@ export default function AdminKategoriProdukPage() {
                       </p>
                       <span className="inline-flex items-center gap-1 mt-1 px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200/70 text-amber-700 text-[10px] font-semibold">
                         <Tag className="w-2.5 h-2.5" />
-                        {getCategoryName(product.kategoriId)}
+                        {getCategoryName(product.category_id)}
                       </span>
                     </div>
                   </div>
@@ -553,9 +715,16 @@ export default function AdminKategoriProdukPage() {
                   {/* Harga */}
                   <div className="md:col-span-2 flex justify-between md:justify-center items-center text-xs sm:text-sm pl-8 md:pl-0">
                     <span className="md:hidden text-gray-400">Harga:</span>
-                    <span className="font-semibold text-gray-800">
-                      {formatRupiah(product.harga)}
-                    </span>
+                    <div className="text-right md:text-center">
+                      <span className="block font-semibold text-gray-800">
+                        {formatRupiah(product.harga)}
+                      </span>
+                      {product.harga_modal > 0 && (
+                        <span className="block text-[10px] text-gray-400">
+                          Modal: {formatRupiah(product.harga_modal)}
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   {/* Stok */}
@@ -641,9 +810,9 @@ export default function AdminKategoriProdukPage() {
                   </label>
                   <label className="flex items-center gap-3.5 p-3 rounded-xl border border-dashed border-amber-300 bg-amber-50/30 hover:bg-amber-50/60 cursor-pointer transition">
                     <div className="w-14 h-14 rounded-lg bg-white border border-gray-200 flex items-center justify-center relative overflow-hidden shrink-0">
-                      {productForm.gambar ? (
+                      {productForm.gambar_url ? (
                         <Image
-                          src={productForm.gambar}
+                          src={productForm.gambar_url}
                           alt="Preview"
                           fill
                           unoptimized
@@ -655,7 +824,7 @@ export default function AdminKategoriProdukPage() {
                     </div>
                     <div>
                       <span className="block font-bold text-amber-700 text-xs">
-                        {productForm.gambar
+                        {productForm.gambar_url
                           ? "Ganti Foto Produk"
                           : "Pilih Foto Produk"}
                       </span>
@@ -689,49 +858,29 @@ export default function AdminKategoriProdukPage() {
                   />
                 </div>
 
-                {/* Kategori */}
-                <div>
-                  <label className="block font-semibold text-gray-700 mb-1">
-                    Kategori
-                  </label>
-                  <select
-                    value={productForm.kategoriId}
-                    onChange={(e) =>
-                      setProductForm({
-                        ...productForm,
-                        kategoriId: Number(e.target.value),
-                      })
-                    }
-                    className="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 text-gray-900 bg-white focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 transition"
-                  >
-                    {categories.map((cat) => (
-                      <option key={cat.id} value={cat.id}>
-                        {cat.nama}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Harga & Stok */}
+                {/* Kategori & Stok */}
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block font-semibold text-gray-700 mb-1">
-                      Harga (Rp)
+                      Kategori
                     </label>
-                    <input
-                      type="number"
-                      min={0}
-                      required
-                      value={productForm.harga}
+                    <select
+                      value={productForm.category_id}
                       onChange={(e) =>
                         setProductForm({
                           ...productForm,
-                          harga: e.target.value,
+                          category_id: e.target.value,
                         })
                       }
-                      placeholder="3000"
-                      className="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 text-gray-900 focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 transition"
-                    />
+                      className="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-gray-900 bg-white focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 transition"
+                    >
+                      <option value="">Umum</option>
+                      {categories.map((cat) => (
+                        <option key={cat.id} value={cat.id}>
+                          {cat.nama}
+                        </option>
+                      ))}
+                    </select>
                   </div>
 
                   <div>
@@ -747,6 +896,48 @@ export default function AdminKategoriProdukPage() {
                         setProductForm({ ...productForm, stok: e.target.value })
                       }
                       placeholder="100"
+                      className="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 text-gray-900 focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 transition"
+                    />
+                  </div>
+                </div>
+
+                {/* Harga Jual & Harga Modal */}
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-semibold text-gray-700 mb-1">
+                      Harga Jual (Rp)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      required
+                      value={productForm.harga}
+                      onChange={(e) =>
+                        setProductForm({
+                          ...productForm,
+                          harga: e.target.value,
+                        })
+                      }
+                      placeholder="3500"
+                      className="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 text-gray-900 focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 transition"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-gray-700 mb-1">
+                      Harga Modal (Rp)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={productForm.harga_modal}
+                      onChange={(e) =>
+                        setProductForm({
+                          ...productForm,
+                          harga_modal: e.target.value,
+                        })
+                      }
+                      placeholder="2800"
                       className="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 text-gray-900 focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 transition"
                     />
                   </div>
@@ -826,16 +1017,20 @@ export default function AdminKategoriProdukPage() {
                 <p className="text-xs font-bold text-gray-700 mb-2">
                   Daftar Kategori ({categories.length})
                 </p>
-                <div className="max-h-52 overflow-y-auto space-y-2 pr-1">
-                  {categories.map((cat) => (
-                    <div
-                      key={cat.id}
-                      className="flex items-center justify-between px-3.5 py-2 rounded-xl bg-amber-50/50 border border-amber-100 text-xs sm:text-sm"
-                    >
-                      <span className="font-semibold text-gray-800">
-                        {cat.nama}
-                      </span>
-                      {categories.length > 1 && (
+                {categories.length === 0 ? (
+                  <p className="text-xs text-gray-400 py-4 text-center">
+                    Belum ada kategori. Tambahkan kategori pertama di atas.
+                  </p>
+                ) : (
+                  <div className="max-h-52 overflow-y-auto space-y-2 pr-1">
+                    {categories.map((cat) => (
+                      <div
+                        key={cat.id}
+                        className="flex items-center justify-between px-3.5 py-2 rounded-xl bg-amber-50/50 border border-amber-100 text-xs sm:text-sm"
+                      >
+                        <span className="font-semibold text-gray-800">
+                          {cat.nama}
+                        </span>
                         <button
                           type="button"
                           onClick={() => handleDeleteCategory(cat.id)}
@@ -844,10 +1039,10 @@ export default function AdminKategoriProdukPage() {
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
-                      )}
-                    </div>
-                  ))}
-                </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <button
