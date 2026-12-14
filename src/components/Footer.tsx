@@ -41,7 +41,7 @@ export default function Footer() {
           <div>
             <h3 className="font-bold text-gray-800 mb-4">Layanan</h3>
             <ul className="flex flex-col gap-3 text-sm text-gray-500">
-              <li><Link href="#" className="hover:text-yellow-500 transition">Pusat Bantuan (FAQ)</Link></li>
+              <li><Link href="https://wa.me/62895321772529" className="hover:text-yellow-500 transition">Pusat Bantuan (FAQ)</Link></li>
               <li><Link href="#" className="hover:text-yellow-500 transition">Cara Pembelian</Link></li>
               <li><Link href="#" className="hover:text-yellow-500 transition">Syarat & Ketentuan</Link></li>
             </ul>

@@ -1,6 +1,13 @@
 "use client";
 
-import { createContext, useContext, useState, ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  ReactNode,
+} from "react";
+import { supabase } from "@/lib/supabase";
 
 export interface CartItem {
   id: number;
@@ -14,7 +21,13 @@ export interface CartItem {
 interface CartContextType {
   items: CartItem[];
   totalItems: number;
-  addToCart: (product: { id: number; nama: string; harga: number | string; gambar?: string }) => void;
+  isAdmin: boolean;
+  addToCart: (product: {
+    id: number;
+    nama: string;
+    harga: number | string;
+    gambar?: string;
+  }) => void;
   toggleSelectAll: () => void;
   toggleSelectItem: (id: number) => void;
   updateQty: (id: number, delta: number) => void;
@@ -24,16 +37,84 @@ interface CartContextType {
 const CartContext = createContext<CartContextType | undefined>(undefined);
 
 const INITIAL_CART: CartItem[] = [
-  { id: 101, nama: "Indomie Goreng", harga: 3500, qty: 1, gambar: "", selected: true },
-  { id: 102, nama: "Ayam 500gram", harga: 30000, qty: 1, gambar: "", selected: true },
+  {
+    id: 101,
+    nama: "Indomie Goreng",
+    harga: 3500,
+    qty: 1,
+    gambar: "",
+    selected: true,
+  },
+  {
+    id: 102,
+    nama: "Ayam 500gram",
+    harga: 30000,
+    qty: 1,
+    gambar: "",
+    selected: true,
+  },
 ];
 
 export function CartProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<CartItem[]>(INITIAL_CART);
+  const [isAdmin, setIsAdmin] = useState(false);
 
-  const totalItems = items.reduce((total, item) => total + item.qty, 0);
+  useEffect(() => {
+    let isMounted = true;
 
-  const addToCart = (product: { id: number; nama: string; harga: number | string; gambar?: string }) => {
+    const checkRole = async () => {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      if (!isMounted) return;
+
+      if (!user) {
+        setIsAdmin(false);
+        return;
+      }
+
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("role")
+        .eq("id", user.id)
+        .single();
+
+      if (!isMounted) return;
+
+      const adminStatus = profile?.role === "admin";
+      setIsAdmin(adminStatus);
+
+      if (adminStatus) {
+        setItems([]);
+      }
+    };
+
+    checkRole();
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange(() => {
+      checkRole();
+    });
+
+    return () => {
+      isMounted = false;
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  const activeItems = isAdmin ? [] : items;
+  const totalItems = activeItems.reduce((total, item) => total + item.qty, 0);
+
+  const addToCart = (product: {
+    id: number;
+    nama: string;
+    harga: number | string;
+    gambar?: string;
+  }) => {
+    if (isAdmin) return;
+
     const numericPrice =
       typeof product.harga === "number"
         ? product.harga
@@ -61,17 +142,23 @@ export function CartProvider({ children }: { children: ReactNode }) {
   };
 
   const toggleSelectAll = () => {
-    const isAllSelected = items.length > 0 && items.every((item) => item.selected);
+    if (isAdmin) return;
+    const isAllSelected =
+      items.length > 0 && items.every((item) => item.selected);
     setItems(items.map((item) => ({ ...item, selected: !isAllSelected })));
   };
 
   const toggleSelectItem = (id: number) => {
+    if (isAdmin) return;
     setItems(
-      items.map((item) => (item.id === id ? { ...item, selected: !item.selected } : item))
+      items.map((item) =>
+        item.id === id ? { ...item, selected: !item.selected } : item
+      )
     );
   };
 
   const updateQty = (id: number, delta: number) => {
+    if (isAdmin) return;
     setItems(
       items.map((item) =>
         item.id === id ? { ...item, qty: Math.max(1, item.qty + delta) } : item
@@ -86,8 +173,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
   return (
     <CartContext.Provider
       value={{
-        items,
+        items: activeItems,
         totalItems,
+        isAdmin,
         addToCart,
         toggleSelectAll,
         toggleSelectItem,

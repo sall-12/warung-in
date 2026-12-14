@@ -1,15 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
-  ShoppingBag,
-  Layers,
-  CreditCard,
-  Settings,
-  LogOut,
   Search,
   Plus,
   Pencil,
@@ -24,10 +18,12 @@ import {
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import LoadingPopup from "@/components/LoadingPopup";
+import AdminSidebar from "@/components/AdminSidebar";
 
 interface CategoryItem {
   id: string;
   nama: string;
+  gambar_url: string | null;
 }
 
 interface ProductItem {
@@ -42,18 +38,18 @@ interface ProductItem {
 
 export default function AdminKategoriProdukPage() {
   const router = useRouter();
+  const categoryFileInputRef = useRef<HTMLInputElement | null>(null);
+
   const [categories, setCategories] = useState<CategoryItem[]>([]);
   const [products, setProducts] = useState<ProductItem[]>([]);
   const [isInitialLoading, setIsInitialLoading] = useState(true);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
-  // Filter & Search
   const [selectedCategoryFilter, setSelectedCategoryFilter] =
     useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedProductIds, setSelectedProductIds] = useState<string[]>([]);
 
-  // Modal Tambah / Edit Produk
   const [isProductModalOpen, setIsProductModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<ProductItem | null>(
     null
@@ -68,16 +64,18 @@ export default function AdminKategoriProdukPage() {
     gambar_url: "",
   });
 
-  // Modal Tambah & Kelola Kategori
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
-  const [newCategoryName, setNewCategoryName] = useState("");
+  const [editingCategory, setEditingCategory] = useState<CategoryItem | null>(
+    null
+  );
+  const [categoryNameInput, setCategoryNameInput] = useState("");
+  const [categoryImageFile, setCategoryImageFile] = useState<File | null>(null);
+  const [categoryImagePreview, setCategoryImagePreview] = useState("");
 
-  // Modal Konfirmasi Hapus
   const [deleteTarget, setDeleteTarget] = useState<
     { type: "single"; product: ProductItem } | { type: "bulk" } | null
   >(null);
 
-  // Loading Popup
   const [isLoading, setIsLoading] = useState(false);
   const [loadingMsg, setLoadingMsg] = useState({
     title: "Menyimpan...",
@@ -90,7 +88,6 @@ export default function AdminKategoriProdukPage() {
   const getCategoryName = (categoryId: string | null) =>
     categories.find((c) => c.id === categoryId)?.nama || "Umum";
 
-  // Ambil data kategori & produk dari Supabase
   useEffect(() => {
     let isMounted = true;
 
@@ -107,7 +104,7 @@ export default function AdminKategoriProdukPage() {
       const [catRes, prodRes] = await Promise.all([
         supabase
           .from("categories")
-          .select("id, nama")
+          .select("id, nama, gambar_url")
           .order("created_at", { ascending: true }),
         supabase
           .from("products")
@@ -139,7 +136,6 @@ export default function AdminKategoriProdukPage() {
     };
   }, [router]);
 
-  // Hasil Filter Produk
   const filteredProducts = products.filter((item) => {
     const matchCategory =
       selectedCategoryFilter === "ALL" ||
@@ -150,7 +146,6 @@ export default function AdminKategoriProdukPage() {
     return matchCategory && matchSearch;
   });
 
-  // Checkbox Handlers
   const isAllSelected =
     filteredProducts.length > 0 &&
     filteredProducts.every((p) => selectedProductIds.includes(p.id));
@@ -169,7 +164,31 @@ export default function AdminKategoriProdukPage() {
     );
   };
 
-  // Buka Modal Tambah Produk
+  const uploadImageToSupabase = async (
+    file: File,
+    folderPrefix = ""
+  ): Promise<string> => {
+    const fileExt = file.name.split(".").pop() || "jpg";
+    const randomName = `${Date.now()}-${Math.random()
+      .toString(36)
+      .substring(2, 8)}.${fileExt}`;
+    const filePath = folderPrefix ? `${folderPrefix}/${randomName}` : randomName;
+
+    const { error: uploadError } = await supabase.storage
+      .from("produk")
+      .upload(filePath, file, {
+        cacheControl: "3600",
+        upsert: false,
+      });
+
+    if (uploadError) {
+      throw new Error("Gagal upload gambar: " + uploadError.message);
+    }
+
+    const { data } = supabase.storage.from("produk").getPublicUrl(filePath);
+    return data.publicUrl;
+  };
+
   const openAddProductModal = () => {
     setErrorBanner(null);
     setEditingProduct(null);
@@ -185,7 +204,6 @@ export default function AdminKategoriProdukPage() {
     setIsProductModalOpen(true);
   };
 
-  // Buka Modal Edit Produk
   const openEditProductModal = (product: ProductItem) => {
     setErrorBanner(null);
     setEditingProduct(product);
@@ -201,36 +219,12 @@ export default function AdminKategoriProdukPage() {
     setIsProductModalOpen(true);
   };
 
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleProductImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setSelectedImageFile(file);
     const previewUrl = URL.createObjectURL(file);
     setProductForm((prev) => ({ ...prev, gambar_url: previewUrl }));
-  };
-
-  // Upload file gambar ke Supabase Storage bucket "produk"
-  const uploadProductImageToSupabase = async (
-    file: File
-  ): Promise<string | null> => {
-    const fileExt = file.name.split(".").pop() || "jpg";
-    const fileName = `${Date.now()}-${Math.random()
-      .toString(36)
-      .substring(2, 8)}.${fileExt}`;
-
-    const { error: uploadError } = await supabase.storage
-      .from("produk")
-      .upload(fileName, file, {
-        cacheControl: "3600",
-        upsert: false,
-      });
-
-    if (uploadError) {
-      throw new Error("Gagal upload gambar: " + uploadError.message);
-    }
-
-    const { data } = supabase.storage.from("produk").getPublicUrl(fileName);
-    return data.publicUrl;
   };
 
   const handleSaveProduct = async (e: React.FormEvent) => {
@@ -256,7 +250,7 @@ export default function AdminKategoriProdukPage() {
         : null;
 
       if (selectedImageFile) {
-        finalGambarUrl = await uploadProductImageToSupabase(selectedImageFile);
+        finalGambarUrl = await uploadImageToSupabase(selectedImageFile);
       }
 
       const payload = {
@@ -306,38 +300,123 @@ export default function AdminKategoriProdukPage() {
     }
   };
 
-  const handleAddCategory = async (e: React.FormEvent) => {
+  const resetCategoryForm = () => {
+    setEditingCategory(null);
+    setCategoryNameInput("");
+    setCategoryImageFile(null);
+    setCategoryImagePreview("");
+    if (categoryFileInputRef.current) {
+      categoryFileInputRef.current.value = "";
+    }
+  };
+
+  const openCategoryModal = () => {
+    setErrorBanner(null);
+    resetCategoryForm();
+    setIsCategoryModalOpen(true);
+  };
+
+  const startEditCategory = (cat: CategoryItem) => {
+    setEditingCategory(cat);
+    setCategoryNameInput(cat.nama);
+    setCategoryImageFile(null);
+    setCategoryImagePreview(cat.gambar_url || "");
+    if (categoryFileInputRef.current) {
+      categoryFileInputRef.current.value = "";
+    }
+  };
+
+  const handleCategoryImageUpload = (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setCategoryImageFile(file);
+    setCategoryImagePreview(URL.createObjectURL(file));
+  };
+
+  const handleSaveCategory = async (e: React.FormEvent) => {
     e.preventDefault();
-    const trimmed = newCategoryName.trim();
+    const trimmed = categoryNameInput.trim();
     if (!trimmed) return;
 
     setErrorBanner(null);
     setLoadingMsg({
-      title: "Menambah Kategori...",
-      subtitle: `Kategori "${trimmed}" sedang ditambahkan.`,
+      title: editingCategory
+        ? "Memperbarui Kategori..."
+        : "Menambah Kategori...",
+      subtitle: `Kategori "${trimmed}" sedang disimpan.`,
     });
     setIsLoading(true);
 
-    const { data, error } = await supabase
-      .from("categories")
-      .insert({ nama: trimmed })
-      .select("id, nama")
-      .single();
+    try {
+      let finalGambarUrl: string | null = editingCategory
+        ? editingCategory.gambar_url
+        : null;
 
-    setIsLoading(false);
+      if (categoryImageFile) {
+        finalGambarUrl = await uploadImageToSupabase(
+          categoryImageFile,
+          "kategori"
+        );
+      }
 
-    if (error) {
-      setErrorBanner(
-        error.code === "23505"
-          ? `Kategori "${trimmed}" sudah ada.`
-          : "Gagal menambah kategori: " + error.message
-      );
-      return;
-    }
+      if (editingCategory) {
+        const { data, error } = await supabase
+          .from("categories")
+          .update({
+            nama: trimmed,
+            gambar_url: finalGambarUrl,
+          })
+          .eq("id", editingCategory.id)
+          .select("id, nama, gambar_url")
+          .single();
 
-    if (data) {
-      setCategories((prev) => [...prev, data]);
-      setNewCategoryName("");
+        if (error) {
+          throw new Error(
+            error.code === "23505"
+              ? `Kategori "${trimmed}" sudah ada.`
+              : "Gagal memperbarui kategori: " + error.message
+          );
+        }
+
+        if (data) {
+          setCategories((prev) =>
+            prev.map((c) => (c.id === editingCategory.id ? data : c))
+          );
+        }
+      } else {
+        const { data, error } = await supabase
+          .from("categories")
+          .insert({
+            nama: trimmed,
+            gambar_url: finalGambarUrl,
+          })
+          .select("id, nama, gambar_url")
+          .single();
+
+        if (error) {
+          throw new Error(
+            error.code === "23505"
+              ? `Kategori "${trimmed}" sudah ada.`
+              : "Gagal menambah kategori: " + error.message
+          );
+        }
+
+        if (data) {
+          setCategories((prev) => [...prev, data]);
+        }
+      }
+
+      resetCategoryForm();
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : "Terjadi kesalahan saat menyimpan kategori.";
+      setErrorBanner(message);
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -351,6 +430,10 @@ export default function AdminKategoriProdukPage() {
     if (error) {
       setErrorBanner("Gagal menghapus kategori: " + error.message);
       return;
+    }
+
+    if (editingCategory?.id === categoryId) {
+      resetCategoryForm();
     }
 
     setCategories((prev) => prev.filter((c) => c.id !== categoryId));
@@ -413,85 +496,12 @@ export default function AdminKategoriProdukPage() {
     }
   };
 
-  const handleLogout = async () => {
-    await supabase.auth.signOut();
-    router.replace("/login");
-  };
-
   return (
     <div className="min-h-screen bg-gray-100 flex flex-col md:flex-row font-sans">
-      {/* Sidebar Kiri Desktop */}
-      <aside className="w-full md:w-64 bg-white border-b md:border-b-0 md:border-r border-gray-200 flex flex-col justify-between shrink-0 md:min-h-screen md:sticky md:top-0">
-        <div>
-          {/* Logo */}
-          <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between">
-            <Link href="/admin" className="flex items-center gap-2">
-              <Image
-                src="/warungin.png"
-                alt="Logo Warung.in"
-                width={130}
-                height={36}
-                className="w-[125px] h-auto object-contain"
-                priority
-              />
-            </Link>
-            <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
-              Admin
-            </span>
-          </div>
-
-          {/* Menu Utama */}
-          <nav className="p-4 flex md:flex-col gap-2 overflow-x-auto">
-            <Link
-              href="/admin"
-              className="flex items-center gap-3 px-4 py-2.5 rounded-xl text-gray-600 hover:bg-gray-50 hover:text-gray-900 font-medium text-xs sm:text-sm transition shrink-0"
-            >
-              <ShoppingBag className="w-4 h-4 text-gray-400" />
-              <span>Pesanan</span>
-            </Link>
-
-            <Link
-              href="/admin/kategori"
-              className="flex items-center gap-3 px-4 py-2.5 rounded-xl bg-yellow-50 border border-yellow-300 text-amber-800 font-bold text-xs sm:text-sm shrink-0"
-            >
-              <Layers className="w-4 h-4 text-amber-500" />
-              <span>Kategori</span>
-            </Link>
-
-            <Link
-              href="/admin/pencatatan"
-              className="flex items-center gap-3 px-4 py-2.5 rounded-xl text-gray-600 hover:bg-gray-50 hover:text-gray-900 font-medium text-xs sm:text-sm transition shrink-0"
-            >
-              <CreditCard className="w-4 h-4 text-gray-400" />
-              <span>Pencatatan</span>
-            </Link>
-          </nav>
-        </div>
-
-        {/* Menu Bawah Sidebar */}
-        <div className="hidden md:flex flex-col gap-1.5 p-4 border-t border-gray-100">
-          <Link
-            href="/admin/setting"
-            className="flex items-center gap-3 px-4 py-2.5 rounded-xl text-gray-600 hover:bg-gray-50 hover:text-gray-900 font-medium text-sm transition"
-          >
-            <Settings className="w-4 h-4 text-gray-400" />
-            <span>Setting</span>
-          </Link>
-
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-red-600 hover:bg-red-50 font-semibold text-sm transition cursor-pointer"
-          >
-            <LogOut className="w-4 h-4" />
-            <span>Log Out</span>
-          </button>
-        </div>
-      </aside>
+      <AdminSidebar />
 
       {/* Area Konten Utama */}
       <main className="flex-1 p-4 sm:p-6 md:p-8 max-w-7xl mx-auto w-full space-y-5">
-        {/* Alert Error Jika Ada */}
         {errorBanner && (
           <div className="bg-red-50 border border-red-200 text-red-700 rounded-2xl px-4 py-3 text-xs sm:text-sm flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
@@ -510,7 +520,6 @@ export default function AdminKategoriProdukPage() {
 
         {/* 1. Bar Atas: Dropdown Kategori, Search Bar & Tombol Tambah */}
         <div className="bg-white rounded-2xl border border-gray-200/80 p-3.5 sm:px-5 sm:py-4 shadow-2xs flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
-          {/* Kiri: Dropdown Filter Kategori */}
           <div className="relative shrink-0">
             <select
               aria-label="Filter Kategori"
@@ -528,7 +537,6 @@ export default function AdminKategoriProdukPage() {
             <ChevronDown className="w-4 h-4 text-gray-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
 
-          {/* Tengah: Search Input */}
           <div className="relative flex-1 lg:max-w-md">
             <Search className="w-4 h-4 text-gray-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
@@ -540,7 +548,6 @@ export default function AdminKategoriProdukPage() {
             />
           </div>
 
-          {/* Kanan: Tombol Tambah Produk & Tambah Kategori */}
           <div className="flex items-center gap-2.5 shrink-0">
             <button
               type="button"
@@ -553,7 +560,7 @@ export default function AdminKategoriProdukPage() {
 
             <button
               type="button"
-              onClick={() => setIsCategoryModalOpen(true)}
+              onClick={openCategoryModal}
               className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 bg-amber-500 hover:bg-amber-600 active:scale-[0.99] text-white font-bold text-xs sm:text-sm px-5 py-2 rounded-full transition shadow-2xs cursor-pointer"
             >
               <Plus className="w-4 h-4 stroke-[2.5]" />
@@ -566,7 +573,7 @@ export default function AdminKategoriProdukPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <button
             type="button"
-            onClick={() => setIsCategoryModalOpen(true)}
+            onClick={openCategoryModal}
             className="bg-white rounded-2xl border border-gray-200/80 hover:border-yellow-400 p-5 sm:p-6 text-left transition shadow-2xs cursor-pointer group"
           >
             <div className="flex items-center justify-between mb-2">
@@ -574,7 +581,7 @@ export default function AdminKategoriProdukPage() {
                 Kategori
               </span>
               <span className="text-[11px] font-semibold text-amber-600 opacity-0 group-hover:opacity-100 transition">
-                Kelola Kategori →
+                Kelola & Foto Kategori →
               </span>
             </div>
             <p className="text-2xl sm:text-3xl font-extrabold text-amber-500">
@@ -626,7 +633,7 @@ export default function AdminKategoriProdukPage() {
               aria-label="Pilih semua produk"
               className="w-4 h-4 rounded border-gray-300 text-yellow-400 focus:ring-yellow-400 cursor-pointer"
             />
-          </div>  
+          </div>
           <div className="col-span-5">Nama Produk</div>
           <div className="col-span-2 text-center">Harga</div>
           <div className="col-span-2 text-center">Stok</div>
@@ -675,7 +682,6 @@ export default function AdminKategoriProdukPage() {
                       : "border-gray-200/80 hover:border-yellow-300"
                   }`}
                 >
-                  {/* Checkbox + Gambar + Nama Produk */}
                   <div className="md:col-span-6 flex items-center gap-3.5 sm:gap-4">
                     <input
                       type="checkbox"
@@ -712,7 +718,6 @@ export default function AdminKategoriProdukPage() {
                     </div>
                   </div>
 
-                  {/* Harga */}
                   <div className="md:col-span-2 flex justify-between md:justify-center items-center text-xs sm:text-sm pl-8 md:pl-0">
                     <span className="md:hidden text-gray-400">Harga:</span>
                     <div className="text-right md:text-center">
@@ -727,7 +732,6 @@ export default function AdminKategoriProdukPage() {
                     </div>
                   </div>
 
-                  {/* Stok */}
                   <div className="md:col-span-2 flex justify-between md:justify-center items-center text-xs sm:text-sm pl-8 md:pl-0">
                     <span className="md:hidden text-gray-400">Stok:</span>
                     <span
@@ -741,7 +745,6 @@ export default function AdminKategoriProdukPage() {
                     </span>
                   </div>
 
-                  {/* Aksi: Edit & Hapus */}
                   <div className="md:col-span-2 flex items-center justify-end md:justify-center gap-2 pt-2 md:pt-0 border-t md:border-t-0 border-gray-100">
                     <button
                       type="button"
@@ -803,7 +806,6 @@ export default function AdminKategoriProdukPage() {
                 onSubmit={handleSaveProduct}
                 className="space-y-3.5 text-xs sm:text-sm"
               >
-                {/* Upload Gambar */}
                 <div>
                   <label className="block font-semibold text-gray-700 mb-1.5">
                     Foto Produk
@@ -835,13 +837,12 @@ export default function AdminKategoriProdukPage() {
                     <input
                       type="file"
                       accept="image/*"
-                      onChange={handleImageUpload}
+                      onChange={handleProductImageUpload}
                       className="hidden"
                     />
                   </label>
                 </div>
 
-                {/* Nama Produk */}
                 <div>
                   <label className="block font-semibold text-gray-700 mb-1">
                     Nama Produk
@@ -858,7 +859,6 @@ export default function AdminKategoriProdukPage() {
                   />
                 </div>
 
-                {/* Kategori & Stok */}
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block font-semibold text-gray-700 mb-1">
@@ -901,7 +901,6 @@ export default function AdminKategoriProdukPage() {
                   </div>
                 </div>
 
-                {/* Harga Jual & Harga Modal */}
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block font-semibold text-gray-700 mb-1">
@@ -943,7 +942,6 @@ export default function AdminKategoriProdukPage() {
                   </div>
                 </div>
 
-                {/* Tombol Simpan */}
                 <div className="flex gap-3 pt-3">
                   <button
                     type="button"
@@ -969,7 +967,10 @@ export default function AdminKategoriProdukPage() {
       {/* POP-UP 2: Tambah & Kelola Kategori */}
       {isCategoryModalOpen && (
         <div
-          onClick={() => setIsCategoryModalOpen(false)}
+          onClick={() => {
+            setIsCategoryModalOpen(false);
+            resetCategoryForm();
+          }}
           className="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4"
         >
           <div
@@ -981,7 +982,10 @@ export default function AdminKategoriProdukPage() {
             <div className="p-6 sm:p-7">
               <button
                 type="button"
-                onClick={() => setIsCategoryModalOpen(false)}
+                onClick={() => {
+                  setIsCategoryModalOpen(false);
+                  resetCategoryForm();
+                }}
                 aria-label="Tutup"
                 className="absolute top-4 right-4 text-gray-400 hover:text-gray-700 cursor-pointer"
               >
@@ -989,30 +993,75 @@ export default function AdminKategoriProdukPage() {
               </button>
 
               <h3 className="text-base sm:text-lg font-bold text-gray-900 mb-1">
-                Tambah Kategori
+                {editingCategory ? "Edit Kategori" : "Tambah Kategori"}
               </h3>
-              <p className="text-xs text-gray-500 mb-5">
-                Buat kategori baru untuk mengelompokkan produk warung
+              <p className="text-xs text-gray-500 mb-4">
+                {editingCategory
+                  ? "Ubah nama atau foto ikon kategori di beranda"
+                  : "Buat kategori baru beserta foto ikon untuk ditampilkan di beranda"}
               </p>
 
-              <form onSubmit={handleAddCategory} className="flex gap-2 mb-5">
-                <input
-                  type="text"
-                  required
-                  value={newCategoryName}
-                  onChange={(e) => setNewCategoryName(e.target.value)}
-                  placeholder="Nama kategori baru..."
-                  className="flex-1 border border-gray-300 rounded-full px-4 py-2 text-xs sm:text-sm text-gray-900 focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 transition"
-                />
-                <button
-                  type="submit"
-                  className="px-5 py-2 rounded-full bg-yellow-400 hover:bg-yellow-500 text-white font-bold text-xs sm:text-sm transition cursor-pointer shrink-0"
-                >
-                  Tambah
-                </button>
+              <form onSubmit={handleSaveCategory} className="space-y-3 mb-5">
+                <label className="flex items-center gap-3.5 p-3 rounded-xl border border-dashed border-amber-300 bg-amber-50/30 hover:bg-amber-50/60 cursor-pointer transition">
+                  <div className="w-14 h-14 rounded-full bg-white border border-gray-200 flex items-center justify-center relative overflow-hidden shrink-0">
+                    {categoryImagePreview ? (
+                      <Image
+                        src={categoryImagePreview}
+                        alt="Preview Kategori"
+                        fill
+                        unoptimized
+                        className="object-contain p-1.5"
+                      />
+                    ) : (
+                      <ImagePlus className="w-5 h-5 text-amber-500" />
+                    )}
+                  </div>
+                  <div>
+                    <span className="block font-bold text-amber-700 text-xs">
+                      {categoryImagePreview
+                        ? "Ganti Foto Kategori"
+                        : "Pilih Foto Kategori"}
+                    </span>
+                    <span className="block text-[11px] text-gray-400 mt-0.5">
+                      Format PNG, JPG, atau WEBP
+                    </span>
+                  </div>
+                  <input
+                    ref={categoryFileInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleCategoryImageUpload}
+                    className="hidden"
+                  />
+                </label>
+
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    required
+                    value={categoryNameInput}
+                    onChange={(e) => setCategoryNameInput(e.target.value)}
+                    placeholder="Nama kategori..."
+                    className="flex-1 border border-gray-300 rounded-full px-4 py-2 text-xs sm:text-sm text-gray-900 focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 transition"
+                  />
+                  {editingCategory && (
+                    <button
+                      type="button"
+                      onClick={resetCategoryForm}
+                      className="px-3.5 py-2 rounded-full border border-gray-300 text-gray-600 font-semibold text-xs hover:bg-gray-50 transition cursor-pointer shrink-0"
+                    >
+                      Batal
+                    </button>
+                  )}
+                  <button
+                    type="submit"
+                    className="px-5 py-2 rounded-full bg-yellow-400 hover:bg-yellow-500 text-white font-bold text-xs sm:text-sm transition cursor-pointer shrink-0"
+                  >
+                    {editingCategory ? "Simpan" : "Tambah"}
+                  </button>
+                </div>
               </form>
 
-              {/* Daftar Kategori yang Sudah Ada */}
               <div>
                 <p className="text-xs font-bold text-gray-700 mb-2">
                   Daftar Kategori ({categories.length})
@@ -1023,31 +1072,70 @@ export default function AdminKategoriProdukPage() {
                   </p>
                 ) : (
                   <div className="max-h-52 overflow-y-auto space-y-2 pr-1">
-                    {categories.map((cat) => (
-                      <div
-                        key={cat.id}
-                        className="flex items-center justify-between px-3.5 py-2 rounded-xl bg-amber-50/50 border border-amber-100 text-xs sm:text-sm"
-                      >
-                        <span className="font-semibold text-gray-800">
-                          {cat.nama}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteCategory(cat.id)}
-                          aria-label={`Hapus kategori ${cat.nama}`}
-                          className="text-gray-400 hover:text-red-500 transition cursor-pointer"
+                    {categories.map((cat) => {
+                      const isBeingEdited = editingCategory?.id === cat.id;
+                      return (
+                        <div
+                          key={cat.id}
+                          className={`flex items-center justify-between px-3 py-2 rounded-xl border text-xs sm:text-sm transition ${
+                            isBeingEdited
+                              ? "bg-yellow-50 border-yellow-400"
+                              : "bg-amber-50/50 border-amber-100"
+                          }`}
                         >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    ))}
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="w-9 h-9 rounded-full bg-white border border-amber-200/80 flex items-center justify-center relative overflow-hidden shrink-0">
+                              {cat.gambar_url ? (
+                                <Image
+                                  src={cat.gambar_url}
+                                  alt={cat.nama}
+                                  fill
+                                  unoptimized
+                                  className="object-contain p-1"
+                                />
+                              ) : (
+                                <Tag className="w-3.5 h-3.5 text-amber-400" />
+                              )}
+                            </div>
+                            <span className="font-semibold text-gray-800 truncate">
+                              {cat.nama}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => startEditCategory(cat)}
+                              aria-label={`Edit kategori ${cat.nama}`}
+                              title="Edit nama / foto kategori"
+                              className="p-1.5 rounded-lg text-amber-600 hover:bg-amber-100 transition cursor-pointer"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteCategory(cat.id)}
+                              aria-label={`Hapus kategori ${cat.nama}`}
+                              title="Hapus kategori"
+                              className="p-1.5 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 transition cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </div>
 
               <button
                 type="button"
-                onClick={() => setIsCategoryModalOpen(false)}
+                onClick={() => {
+                  setIsCategoryModalOpen(false);
+                  resetCategoryForm();
+                }}
                 className="w-full mt-5 py-2.5 rounded-full border border-gray-300 text-gray-700 font-semibold text-xs sm:text-sm hover:bg-gray-50 transition cursor-pointer"
               >
                 Selesai

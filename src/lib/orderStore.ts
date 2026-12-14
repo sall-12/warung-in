@@ -1,5 +1,6 @@
 export type AdminOrderStatus =
   | "Pesanan Masuk"
+  | "Bukti Ditolak"
   | "Dikonfirmasi"
   | "Diproses"
   | "Sedang Diantar"
@@ -7,166 +8,210 @@ export type AdminOrderStatus =
 
 export type BuyerOrderStatus =
   | "Menunggu Konfirmasi"
+  | "Bukti Ditolak"
   | "Sedang Diproses"
-  | "Pesanan Siap"
+  | "Sedang Diantar"
   | "Selesai";
 
-export type PaymentMethodType = "Transfer Bank" | "QRIS" | "COD";
-
-export interface OrderItemProduct {
+export interface OrderItem {
   nama: string;
   qty: number;
   harga: number;
-  gambar?: string;
 }
 
 export interface SharedOrder {
   id: string;
   customerName: string;
   customerPhone: string;
-  adminStatus: AdminOrderStatus;
+  alamat: string;
   tanggal: string;
   waktu: string;
-  metodePembayaran: PaymentMethodType;
-  opsiPengiriman: "Diantar" | "Diambil";
-  alamat: string;
-  buktiTransferUrl?: string;
-  items: OrderItemProduct[];
+  items: OrderItem[];
   subtotal: number;
+  opsiPengiriman: "Diantar" | "Diambil";
+  metodePembayaran: "COD" | "QRIS" | "Transfer Bank";
+  buktiTransferUrl?: string;
+  alasanPenolakan?: string;
+  adminStatus: AdminOrderStatus;
+  buyerStatus: BuyerOrderStatus;
 }
 
-const STORAGE_KEY = "warungin_shared_orders_v1";
-const UPDATE_EVENT = "warungin-orders-updated";
+const STORAGE_KEY = "warungin_shared_orders";
 
-export const INITIAL_SHARED_ORDERS: SharedOrder[] = [
+const INITIAL_ORDERS: SharedOrder[] = [
   {
     id: "OrderID #1",
     customerName: "Faishal Thoriq",
-    customerPhone: "(+62) 890 1234 4321",
-    adminStatus: "Pesanan Masuk",
+    customerPhone: "081234567890",
+    alamat: "Jl. Melati No. 12, Katapang, Kab. Bandung",
     tanggal: "Kamis, 10 Desember 2026",
     waktu: "09.53 WIB",
-    metodePembayaran: "Transfer Bank",
-    opsiPengiriman: "Diantar",
-    alamat:
-      "Jalan Bojong Salak, RT.3/RW.22, Cilampeni, Katapang, Kab. Bandung, Jawa Barat 40921",
-    buktiTransferUrl: "/qris.png",
     items: [
-      { nama: "Indomie Goreng", qty: 3, harga: 3000 },
-      { nama: "Minyak Goreng 2L", qty: 2, harga: 22000 },
-      { nama: "Beras Premium 5kg", qty: 1, harga: 100000 },
-      { nama: "Ubi Belanda", qty: 3, harga: 10000 },
+      { nama: "Indomie Goreng", qty: 5, harga: 3500 },
+      { nama: "Minyak Goreng 1L", qty: 1, harga: 18000 },
     ],
-    subtotal: 183000,
+    subtotal: 35500,
+    opsiPengiriman: "Diantar",
+    metodePembayaran: "Transfer Bank",
+    buktiTransferUrl: "/qris.png",
+    adminStatus: "Pesanan Masuk",
+    buyerStatus: "Menunggu Konfirmasi",
   },
   {
     id: "OrderID #2",
-    customerName: "Siti Nurhaliza",
-    customerPhone: "(+62) 812 9876 5432",
-    adminStatus: "Pesanan Masuk",
+    customerName: "Nadia Putri",
+    customerPhone: "089876543210",
+    alamat: "Komplek Permata Blok B4, Bandung",
     tanggal: "Kamis, 10 Desember 2026",
     waktu: "10.15 WIB",
-    metodePembayaran: "COD",
-    opsiPengiriman: "Diantar",
-    alamat:
-      "Jl. Telekomunikasi No. 1, Sukapura, Dayeuhkolot, Kab. Bandung, Jawa Barat 40257",
-    items: [
-      { nama: "Telur Ayam 1kg", qty: 1, harga: 28000 },
-      { nama: "Gula Pasir 1kg", qty: 2, harga: 17500 },
-    ],
-    subtotal: 63000,
-  },
-  {
-    id: "OrderID #3",
-    customerName: "Rizky Pratama",
-    customerPhone: "(+62) 857 1122 3344",
-    adminStatus: "Dikonfirmasi",
-    tanggal: "Kamis, 10 Desember 2026",
-    waktu: "08.40 WIB",
-    metodePembayaran: "QRIS",
+    items: [{ nama: "Beras Premium 5kg", qty: 1, harga: 72000 }],
+    subtotal: 72000,
     opsiPengiriman: "Diambil",
-    alamat: "Diambil langsung di toko Warung.in Katapang",
-    buktiTransferUrl: "/qris.png",
-    items: [
-      { nama: "Kopi Kapal Api", qty: 2, harga: 15000 },
-      { nama: "Teh Celup Sosro", qty: 1, harga: 9000 },
-    ],
-    subtotal: 39000,
+    metodePembayaran: "COD",
+    adminStatus: "Pesanan Masuk",
+    buyerStatus: "Menunggu Konfirmasi",
   },
 ];
 
+const SERVER_SNAPSHOT: SharedOrder[] = INITIAL_ORDERS;
 let cachedRaw: string | null = null;
-let cachedOrders: SharedOrder[] = INITIAL_SHARED_ORDERS;
+let cachedOrders: SharedOrder[] = INITIAL_ORDERS;
+
+const listeners = new Set<() => void>();
+
+function emitChange() {
+  listeners.forEach((listener) => listener());
+}
 
 export function mapAdminToBuyerStatus(
-  adminStatus: AdminOrderStatus
+  status: AdminOrderStatus
 ): BuyerOrderStatus {
-  switch (adminStatus) {
+  switch (status) {
     case "Pesanan Masuk":
       return "Menunggu Konfirmasi";
+    case "Bukti Ditolak":
+      return "Bukti Ditolak";
     case "Dikonfirmasi":
     case "Diproses":
       return "Sedang Diproses";
     case "Sedang Diantar":
-      return "Pesanan Siap";
+      return "Sedang Diantar";
     case "Selesai":
       return "Selesai";
   }
 }
 
 export function getServerOrdersSnapshot(): SharedOrder[] {
-  return INITIAL_SHARED_ORDERS;
+  return SERVER_SNAPSHOT;
 }
 
 export function getStoredOrders(): SharedOrder[] {
-  if (typeof window === "undefined") return INITIAL_SHARED_ORDERS;
+  if (typeof window === "undefined") return SERVER_SNAPSHOT;
+
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) {
-      const initialRaw = JSON.stringify(INITIAL_SHARED_ORDERS);
-      window.localStorage.setItem(STORAGE_KEY, initialRaw);
-      cachedRaw = initialRaw;
-      cachedOrders = INITIAL_SHARED_ORDERS;
+      if (cachedRaw !== null) {
+        cachedRaw = null;
+        cachedOrders = INITIAL_ORDERS;
+      }
       return cachedOrders;
     }
+
     if (raw === cachedRaw) {
       return cachedOrders;
     }
+
+    const parsed = JSON.parse(raw) as SharedOrder[];
     cachedRaw = raw;
-    cachedOrders = JSON.parse(raw) as SharedOrder[];
+    cachedOrders = Array.isArray(parsed) ? parsed : INITIAL_ORDERS;
     return cachedOrders;
   } catch {
-    return INITIAL_SHARED_ORDERS;
+    return INITIAL_ORDERS;
   }
 }
 
-export function saveStoredOrders(orders: SharedOrder[]) {
+function saveOrders(orders: SharedOrder[]) {
   if (typeof window === "undefined") return;
   const serialized = JSON.stringify(orders);
+  window.localStorage.setItem(STORAGE_KEY, serialized);
   cachedRaw = serialized;
   cachedOrders = orders;
-  window.localStorage.setItem(STORAGE_KEY, serialized);
-  window.dispatchEvent(new Event(UPDATE_EVENT));
+  emitChange();
+}
+
+export function subscribeOrders(listener: () => void): () => void {
+  listeners.add(listener);
+
+  const handleStorage = (e: StorageEvent) => {
+    if (e.key === STORAGE_KEY) {
+      listener();
+    }
+  };
+
+  if (typeof window !== "undefined") {
+    window.addEventListener("storage", handleStorage);
+  }
+
+  return () => {
+    listeners.delete(listener);
+    if (typeof window !== "undefined") {
+      window.removeEventListener("storage", handleStorage);
+    }
+  };
+}
+
+export function addOrder(newOrder: SharedOrder) {
+  const current = getStoredOrders();
+  saveOrders([newOrder, ...current]);
 }
 
 export function updateOrderAdminStatus(
   orderId: string,
   nextStatus: AdminOrderStatus
-): SharedOrder[] {
+) {
   const current = getStoredOrders();
   const updated = current.map((order) =>
-    order.id === orderId ? { ...order, adminStatus: nextStatus } : order
+    order.id === orderId
+      ? {
+          ...order,
+          adminStatus: nextStatus,
+          buyerStatus: mapAdminToBuyerStatus(nextStatus),
+          alasanPenolakan:
+            nextStatus === "Bukti Ditolak" ? order.alasanPenolakan : undefined,
+        }
+      : order
   );
-  saveStoredOrders(updated);
-  return updated;
+  saveOrders(updated);
 }
 
-export function subscribeOrders(callback: () => void) {
-  if (typeof window === "undefined") return () => {};
-  window.addEventListener(UPDATE_EVENT, callback);
-  window.addEventListener("storage", callback);
-  return () => {
-    window.removeEventListener(UPDATE_EVENT, callback);
-    window.removeEventListener("storage", callback);
-  };
+export function rejectOrderPayment(orderId: string, alasan: string) {
+  const current = getStoredOrders();
+  const updated = current.map((order) =>
+    order.id === orderId
+      ? {
+          ...order,
+          adminStatus: "Bukti Ditolak" as AdminOrderStatus,
+          buyerStatus: "Bukti Ditolak" as BuyerOrderStatus,
+          alasanPenolakan: alasan,
+        }
+      : order
+  );
+  saveOrders(updated);
+}
+
+export function reuploadOrderProof(orderId: string, newBuktiUrl: string) {
+  const current = getStoredOrders();
+  const updated = current.map((order) =>
+    order.id === orderId
+      ? {
+          ...order,
+          buktiTransferUrl: newBuktiUrl,
+          adminStatus: "Pesanan Masuk" as AdminOrderStatus,
+          buyerStatus: "Menunggu Konfirmasi" as BuyerOrderStatus,
+          alasanPenolakan: undefined,
+        }
+      : order
+  );
+  saveOrders(updated);
 }

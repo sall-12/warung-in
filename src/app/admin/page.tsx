@@ -1,15 +1,8 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
-import { useRouter } from "next/navigation";
-import Link from "next/link";
 import Image from "next/image";
 import {
-  ShoppingBag,
-  Layers,
-  CreditCard,
-  Settings,
-  LogOut,
   X,
   Check,
   MapPin,
@@ -18,20 +11,29 @@ import {
   Banknote,
   QrCode,
   Building2,
+  AlertTriangle,
+  RotateCcw,
 } from "lucide-react";
-import { supabase } from "@/lib/supabase";
 import LoadingPopup from "@/components/LoadingPopup";
+import AdminSidebar from "@/components/AdminSidebar";
 import {
   SharedOrder,
   AdminOrderStatus,
   getStoredOrders,
   getServerOrdersSnapshot,
   updateOrderAdminStatus,
+  rejectOrderPayment,
   subscribeOrders,
 } from "@/lib/orderStore";
 
+const ALASAN_TOLAK_CEPAT = [
+  "Foto bukti transfer buram / tidak terbaca",
+  "Nominal transfer tidak sesuai total tagihan",
+  "Tanggal / jam transaksi terpotong",
+  "Bukan bukti transfer yang valid",
+];
+
 export default function AdminPesananPage() {
-  const router = useRouter();
   const orders = useSyncExternalStore(
     subscribeOrders,
     getStoredOrders,
@@ -42,12 +44,14 @@ export default function AdminPesananPage() {
     "ALL" | "MASUK" | "PROSES" | "SELESAI"
   >("ALL");
 
-  // State Pop-up
   const [detailOrder, setDetailOrder] = useState<SharedOrder | null>(null);
   const [paymentModalOrder, setPaymentModalOrder] =
     useState<SharedOrder | null>(null);
 
-  // Loading Popup
+  // State Form Tolak Bukti Transfer
+  const [isRejectingMode, setIsRejectingMode] = useState(false);
+  const [rejectReason, setRejectReason] = useState("");
+
   const [isLoading, setIsLoading] = useState(false);
   const [loadingMsg, setLoadingMsg] = useState({
     title: "Memproses...",
@@ -56,19 +60,20 @@ export default function AdminPesananPage() {
 
   const formatRupiah = (angka: number) => "Rp" + angka.toLocaleString("id-ID");
 
-  const handleLogout = async () => {
-    setLoadingMsg({
-      title: "Keluar dari Akun...",
-      subtitle: "Sedang mengakhiri sesi admin.",
-    });
-    setIsLoading(true);
-    await supabase.auth.signOut();
-    router.replace("/login");
+  const openPaymentModal = (order: SharedOrder) => {
+    setIsRejectingMode(false);
+    setRejectReason("");
+    setPaymentModalOrder(order);
   };
 
-  // Hitung jumlah untuk 3 kartu ringkasan atas
-  const countMasuk = orders.filter(
-    (o) => o.adminStatus === "Pesanan Masuk"
+  const closePaymentModal = () => {
+    setIsRejectingMode(false);
+    setRejectReason("");
+    setPaymentModalOrder(null);
+  };
+
+  const countMasuk = orders.filter((o) =>
+    ["Pesanan Masuk", "Bukti Ditolak"].includes(o.adminStatus)
   ).length;
   const countProses = orders.filter((o) =>
     ["Dikonfirmasi", "Diproses", "Sedang Diantar"].includes(o.adminStatus)
@@ -78,7 +83,8 @@ export default function AdminPesananPage() {
   ).length;
 
   const displayedOrders = orders.filter((order) => {
-    if (filterGroup === "MASUK") return order.adminStatus === "Pesanan Masuk";
+    if (filterGroup === "MASUK")
+      return ["Pesanan Masuk", "Bukti Ditolak"].includes(order.adminStatus);
     if (filterGroup === "PROSES")
       return ["Dikonfirmasi", "Diproses", "Sedang Diantar"].includes(
         order.adminStatus
@@ -92,7 +98,7 @@ export default function AdminPesananPage() {
     nextStatus: AdminOrderStatus,
     loadingTitle: string
   ) => {
-    setPaymentModalOrder(null);
+    closePaymentModal();
     setLoadingMsg({
       title: loadingTitle,
       subtitle: `Status ${order.id} sedang diperbarui untuk pembeli.`,
@@ -103,10 +109,30 @@ export default function AdminPesananPage() {
     setIsLoading(false);
   };
 
+  const handleConfirmReject = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!paymentModalOrder || !rejectReason.trim()) return;
+
+    const targetOrder = paymentModalOrder;
+    const trimmedReason = rejectReason.trim();
+
+    closePaymentModal();
+    setLoadingMsg({
+      title: "Menolak Bukti Transfer...",
+      subtitle: `Meminta ${targetOrder.customerName} mengunggah ulang bukti transfer.`,
+    });
+    setIsLoading(true);
+    await new Promise((resolve) => setTimeout(resolve, 750));
+    rejectOrderPayment(targetOrder.id, trimmedReason);
+    setIsLoading(false);
+  };
+
   const getStatusBadgeStyle = (status: AdminOrderStatus) => {
     switch (status) {
       case "Pesanan Masuk":
         return "bg-amber-100 text-amber-800 border-amber-200";
+      case "Bukti Ditolak":
+        return "bg-red-50 text-red-700 border-red-200";
       case "Dikonfirmasi":
         return "bg-blue-50 text-blue-700 border-blue-200";
       case "Diproses":
@@ -150,7 +176,7 @@ export default function AdminPesananPage() {
           return (
             <button
               type="button"
-              onClick={() => setPaymentModalOrder(order)}
+              onClick={() => openPaymentModal(order)}
               className="w-full py-2 px-3 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs transition cursor-pointer shadow-2xs"
             >
               Konfirmasi COD
@@ -160,10 +186,21 @@ export default function AdminPesananPage() {
         return (
           <button
             type="button"
-            onClick={() => setPaymentModalOrder(order)}
+            onClick={() => openPaymentModal(order)}
             className="w-full py-2 px-3 rounded-full bg-yellow-400 hover:bg-yellow-500 text-white font-bold text-xs transition cursor-pointer shadow-2xs"
           >
             Cek Bukti Transfer
+          </button>
+        );
+
+      case "Bukti Ditolak":
+        return (
+          <button
+            type="button"
+            onClick={() => openPaymentModal(order)}
+            className="w-full py-2 px-3 rounded-full bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 font-bold text-xs transition cursor-pointer"
+          >
+            Menunggu Upload Ulang
           </button>
         );
 
@@ -229,71 +266,7 @@ export default function AdminPesananPage() {
 
   return (
     <div className="min-h-screen bg-gray-100 flex flex-col md:flex-row font-sans">
-      {/* Sidebar Kiri Desktop */}
-      <aside className="w-full md:w-64 bg-white border-b md:border-b-0 md:border-r border-gray-200 flex flex-col justify-between shrink-0 md:min-h-screen md:sticky md:top-0">
-        <div>
-          <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between">
-            <Link href="/admin" className="flex items-center gap-2">
-              <Image
-                src="/warungin.png"
-                alt="Logo Warung.in"
-                width={130}
-                height={36}
-                className="w-[125px] h-auto object-contain"
-                priority
-              />
-            </Link>
-            <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
-              Admin
-            </span>
-          </div>
-
-          <nav className="p-4 flex md:flex-col gap-2 overflow-x-auto">
-            <Link
-              href="/admin"
-              className="flex items-center gap-3 px-4 py-2.5 rounded-xl bg-yellow-50 border border-yellow-300 text-amber-800 font-bold text-xs sm:text-sm shrink-0"
-            >
-              <ShoppingBag className="w-4 h-4 text-amber-500" />
-              <span>Pesanan</span>
-            </Link>
-
-            <Link
-              href="/admin/kategori"
-              className="flex items-center gap-3 px-4 py-2.5 rounded-xl text-gray-600 hover:bg-gray-50 hover:text-gray-900 font-medium text-xs sm:text-sm transition shrink-0"
-            >
-              <Layers className="w-4 h-4 text-gray-400" />
-              <span>Kategori</span>
-            </Link>
-
-            <Link
-              href="/admin/pencatatan"
-              className="flex items-center gap-3 px-4 py-2.5 rounded-xl text-gray-600 hover:bg-gray-50 hover:text-gray-900 font-medium text-xs sm:text-sm transition shrink-0"
-            >
-              <CreditCard className="w-4 h-4 text-gray-400" />
-              <span>Pencatatan</span>
-            </Link>
-          </nav>
-        </div>
-
-        <div className="hidden md:flex flex-col gap-1.5 p-4 border-t border-gray-100">
-          <Link
-            href="/admin/setting"
-            className="flex items-center gap-3 px-4 py-2.5 rounded-xl text-gray-600 hover:bg-gray-50 hover:text-gray-900 font-medium text-sm transition"
-          >
-            <Settings className="w-4 h-4 text-gray-400" />
-            <span>Setting</span>
-          </Link>
-
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="flex items-center gap-3 px-4 py-2.5 rounded-xl text-red-600 hover:bg-red-50 font-semibold text-sm transition cursor-pointer w-full text-left"
-          >
-            <LogOut className="w-4 h-4" />
-            <span>Log Out</span>
-          </button>
-        </div>
-      </aside>
+      <AdminSidebar />
 
       {/* Area Konten Utama */}
       <main className="flex-1 p-4 sm:p-6 md:p-8 max-w-7xl mx-auto w-full">
@@ -404,6 +377,17 @@ export default function AdminPesananPage() {
                   </span>
                 </div>
 
+                {/* Banner Alasan Penolakan jika status Bukti Ditolak */}
+                {order.adminStatus === "Bukti Ditolak" &&
+                  order.alasanPenolakan && (
+                    <div className="mb-3 rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-[11px] text-red-700 flex items-start gap-2">
+                      <AlertTriangle className="w-3.5 h-3.5 text-red-500 shrink-0 mt-0.5" />
+                      <span>
+                        <strong>Ditolak:</strong> {order.alasanPenolakan}
+                      </span>
+                    </div>
+                  )}
+
                 <div className="flex items-center gap-2 mb-3">
                   {getPaymentBadge(order.metodePembayaran)}
                   <span className="px-2 py-0.5 rounded-md bg-gray-100 text-gray-600 text-[10px] font-semibold">
@@ -471,10 +455,10 @@ export default function AdminPesananPage() {
         </div>
       </main>
 
-      {/* POP-UP 1: Cek Bukti Transfer ATAU Konfirmasi COD */}
+      {/* POP-UP 1: Cek Bukti Transfer (Konfirmasi / Tolak) ATAU Konfirmasi COD */}
       {paymentModalOrder && (
         <div
-          onClick={() => setPaymentModalOrder(null)}
+          onClick={closePaymentModal}
           className="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4"
         >
           <div
@@ -486,7 +470,7 @@ export default function AdminPesananPage() {
             <div className="p-6 sm:p-7">
               <button
                 type="button"
-                onClick={() => setPaymentModalOrder(null)}
+                onClick={closePaymentModal}
                 aria-label="Tutup"
                 className="absolute top-4 right-4 text-gray-400 hover:text-gray-700 cursor-pointer"
               >
@@ -542,7 +526,7 @@ export default function AdminPesananPage() {
                   <div className="flex gap-3">
                     <button
                       type="button"
-                      onClick={() => setPaymentModalOrder(null)}
+                      onClick={closePaymentModal}
                       className="flex-1 py-2.5 rounded-full border border-gray-300 text-gray-700 font-semibold text-xs sm:text-sm hover:bg-gray-50 transition cursor-pointer"
                     >
                       Batal
@@ -588,6 +572,7 @@ export default function AdminPesananPage() {
                         }
                         alt="Bukti Transfer Pembeli"
                         fill
+                        unoptimized
                         className="object-contain p-2"
                       />
                     </div>
@@ -599,7 +584,7 @@ export default function AdminPesananPage() {
                     </p>
                   </div>
 
-                  <div className="rounded-xl bg-amber-50/70 border border-amber-200/80 px-4 py-3 mb-5 flex items-center justify-between text-xs sm:text-sm">
+                  <div className="rounded-xl bg-amber-50/70 border border-amber-200/80 px-4 py-3 mb-4 flex items-center justify-between text-xs sm:text-sm">
                     <span className="text-gray-600 font-medium">
                       Total Tagihan
                     </span>
@@ -608,29 +593,84 @@ export default function AdminPesananPage() {
                     </span>
                   </div>
 
-                  <div className="flex gap-3">
-                    <button
-                      type="button"
-                      onClick={() => setPaymentModalOrder(null)}
-                      className="flex-1 py-2.5 rounded-full border border-gray-300 text-gray-700 font-semibold text-xs sm:text-sm hover:bg-gray-50 transition cursor-pointer"
+                  {!isRejectingMode ? (
+                    <div className="flex gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setIsRejectingMode(true)}
+                        className="flex-1 py-2.5 rounded-full border border-red-300 bg-red-50 hover:bg-red-100 text-red-600 font-bold text-xs sm:text-sm transition cursor-pointer flex items-center justify-center gap-1.5"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>Tolak Bukti</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleAdvanceStatus(
+                            paymentModalOrder,
+                            "Dikonfirmasi",
+                            "Mengonfirmasi Pembayaran..."
+                          )
+                        }
+                        className="flex-1 py-2.5 rounded-full bg-yellow-400 hover:bg-yellow-500 text-white font-bold text-xs sm:text-sm transition cursor-pointer flex items-center justify-center gap-1.5"
+                      >
+                        <Check className="w-4 h-4 stroke-[2.5]" />
+                        <span>Konfirmasi</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <form
+                      onSubmit={handleConfirmReject}
+                      className="space-y-3 pt-2 border-t border-gray-100"
                     >
-                      Tutup
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleAdvanceStatus(
-                          paymentModalOrder,
-                          "Dikonfirmasi",
-                          "Mengonfirmasi Pembayaran..."
-                        )
-                      }
-                      className="flex-1 py-2.5 rounded-full bg-yellow-400 hover:bg-yellow-500 text-white font-bold text-xs sm:text-sm transition cursor-pointer flex items-center justify-center gap-1.5"
-                    >
-                      <Check className="w-4 h-4 stroke-[2.5]" />
-                      <span>Konfirmasi</span>
-                    </button>
-                  </div>
+                      <div>
+                        <label className="block text-xs font-bold text-red-700 mb-1.5">
+                          Alasan Penolakan (Akan dilihat pembeli)
+                        </label>
+                        <div className="flex flex-wrap gap-1.5 mb-2">
+                          {ALASAN_TOLAK_CEPAT.map((alasan) => (
+                            <button
+                              key={alasan}
+                              type="button"
+                              onClick={() => setRejectReason(alasan)}
+                              className={`px-2.5 py-1 rounded-full text-[11px] font-medium border transition cursor-pointer ${
+                                rejectReason === alasan
+                                  ? "bg-red-500 text-white border-red-500"
+                                  : "bg-gray-50 text-gray-600 border-gray-200 hover:border-red-300"
+                              }`}
+                            >
+                              {alasan}
+                            </button>
+                          ))}
+                        </div>
+                        <input
+                          type="text"
+                          required
+                          autoFocus
+                          value={rejectReason}
+                          onChange={(e) => setRejectReason(e.target.value)}
+                          placeholder="Tulis alasan penolakan bukti transfer..."
+                          className="w-full border border-red-300 rounded-xl px-3.5 py-2 text-xs sm:text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-red-100"
+                        />
+                      </div>
+
+                      <div className="flex gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => setIsRejectingMode(false)}
+                          className="flex-1 py-2 rounded-full border border-gray-300 text-gray-700 font-semibold text-xs hover:bg-gray-50 transition cursor-pointer"
+                        >
+                          Batal
+                        </button>
+                        <button
+                          type="submit"
+                          className="flex-1 py-2 rounded-full bg-red-500 hover:bg-red-600 text-white font-bold text-xs transition cursor-pointer"
+                        >
+                          Kirim Penolakan
+                        </button>
+                      </div>
+                    </form>
+                  )}
                 </div>
               )}
             </div>
