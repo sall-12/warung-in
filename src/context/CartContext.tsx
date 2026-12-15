@@ -11,7 +11,7 @@ import {
 import { supabase } from "@/lib/supabase";
 
 export interface CartItem {
-  id: number;
+  id: string | number;
   nama: string;
   harga: number;
   qty: number;
@@ -19,21 +19,24 @@ export interface CartItem {
   selected: boolean;
 }
 
+export interface AddToCartInput {
+  id: string | number;
+  nama: string;
+  harga: number | string;
+  gambar?: string | null;
+  gambar_url?: string | null;
+}
+
 interface CartContextType {
   items: CartItem[];
   totalItems: number;
   isAdmin: boolean;
   isCartLoaded: boolean;
-  addToCart: (product: {
-    id: number;
-    nama: string;
-    harga: number | string;
-    gambar?: string;
-  }) => void;
+  addToCart: (product: AddToCartInput) => void;
   toggleSelectAll: () => void;
-  toggleSelectItem: (id: number) => void;
-  updateQty: (id: number, delta: number) => void;
-  removeItem: (id: number) => void;
+  toggleSelectItem: (id: string | number) => void;
+  updateQty: (id: string | number, delta: number) => void;
+  removeItem: (id: string | number) => void;
   removeSelectedItems: () => void;
 }
 
@@ -66,9 +69,24 @@ function getStoredCartSnapshot(): CartItem[] {
       return cachedCartItems;
     }
 
-    const parsed = JSON.parse(raw) as CartItem[];
+    const parsed: unknown = JSON.parse(raw);
     cachedCartRaw = raw;
-    cachedCartItems = Array.isArray(parsed) ? parsed : SERVER_CART_SNAPSHOT;
+
+    if (!Array.isArray(parsed)) {
+      cachedCartItems = SERVER_CART_SNAPSHOT;
+      return cachedCartItems;
+    }
+
+    cachedCartItems = parsed.map((rawItem: Record<string, unknown>) => ({
+      id: (rawItem.id as string | number) ?? "",
+      nama: String(rawItem.nama || "Produk"),
+      harga: Number(rawItem.harga) || 0,
+      qty: Math.max(1, Number(rawItem.qty) || 1),
+      gambar: String(rawItem.gambar || rawItem.gambar_url || ""),
+      selected:
+        typeof rawItem.selected === "boolean" ? rawItem.selected : true,
+    }));
+
     return cachedCartItems;
   } catch {
     return SERVER_CART_SNAPSHOT;
@@ -179,12 +197,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const activeItems = isAdmin ? [] : items;
   const totalItems = activeItems.reduce((total, item) => total + item.qty, 0);
 
-  const addToCart = (product: {
-    id: number;
-    nama: string;
-    harga: number | string;
-    gambar?: string;
-  }) => {
+  const addToCart = (product: AddToCartInput) => {
     if (isAdmin) return;
 
     const numericPrice =
@@ -192,12 +205,21 @@ export function CartProvider({ children }: { children: ReactNode }) {
         ? product.harga
         : Number(String(product.harga).replace(/[^0-9]/g, "")) || 0;
 
+    const imageStr = product.gambar || product.gambar_url || "";
     const currentItems = getStoredCartSnapshot();
-    const existing = currentItems.find((item) => item.id === product.id);
+    const existing = currentItems.find(
+      (item) => String(item.id) === String(product.id)
+    );
+
     const nextItems = existing
       ? currentItems.map((item) =>
-          item.id === product.id
-            ? { ...item, qty: item.qty + 1, selected: true }
+          String(item.id) === String(product.id)
+            ? {
+                ...item,
+                qty: item.qty + 1,
+                selected: true,
+                gambar: imageStr || item.gambar,
+              }
             : item
         )
       : [
@@ -207,7 +229,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
             nama: product.nama,
             harga: numericPrice,
             qty: 1,
-            gambar: product.gambar || "",
+            gambar: imageStr,
             selected: true,
           },
         ];
@@ -225,29 +247,35 @@ export function CartProvider({ children }: { children: ReactNode }) {
     );
   };
 
-  const toggleSelectItem = (id: number) => {
+  const toggleSelectItem = (id: string | number) => {
     if (isAdmin) return;
     const currentItems = getStoredCartSnapshot();
     persistCart(
       currentItems.map((item) =>
-        item.id === id ? { ...item, selected: !item.selected } : item
+        String(item.id) === String(id)
+          ? { ...item, selected: !item.selected }
+          : item
       )
     );
   };
 
-  const updateQty = (id: number, delta: number) => {
+  const updateQty = (id: string | number, delta: number) => {
     if (isAdmin) return;
     const currentItems = getStoredCartSnapshot();
     persistCart(
       currentItems.map((item) =>
-        item.id === id ? { ...item, qty: Math.max(1, item.qty + delta) } : item
+        String(item.id) === String(id)
+          ? { ...item, qty: Math.max(1, item.qty + delta) }
+          : item
       )
     );
   };
 
-  const removeItem = (id: number) => {
+  const removeItem = (id: string | number) => {
     const currentItems = getStoredCartSnapshot();
-    persistCart(currentItems.filter((item) => item.id !== id));
+    persistCart(
+      currentItems.filter((item) => String(item.id) !== String(id))
+    );
   };
 
   const removeSelectedItems = () => {

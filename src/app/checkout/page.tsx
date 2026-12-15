@@ -93,7 +93,7 @@ export default function CheckoutPage() {
   const [copied, setCopied] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isOrderSuccessOpen, setIsOrderSuccessOpen] = useState(false);
-  const [createdOrderId, setCreatedOrderId] = useState("OrderID #1");
+  const [createdTrx, setCreatedTrx] = useState("TRX-001");
   const [finalPaidTotal, setFinalPaidTotal] = useState(0);
 
   // Wajib login untuk membuka halaman checkout
@@ -255,7 +255,7 @@ export default function CheckoutPage() {
       }
 
       const existingOrders = getStoredOrders();
-      const nextOrderId = `OrderID #${existingOrders.length + 1}`;
+      const nextTrx = `TRX-${String(existingOrders.length + 1).padStart(3, "0")}`;
       const now = new Date();
       const tanggalFormatted = now.toLocaleDateString("id-ID", {
         weekday: "long",
@@ -277,7 +277,7 @@ export default function CheckoutPage() {
       const snapshotTotal = totalSubtotal;
 
       addOrder({
-        id: nextOrderId,
+        id: nextTrx,
         customerName: selectedAddress?.nama || "Pelanggan Warung.in",
         customerPhone: selectedAddress?.noHp || "-",
         alamat: fullAlamat,
@@ -300,7 +300,7 @@ export default function CheckoutPage() {
       removeSelectedItems();
 
       setFinalPaidTotal(snapshotTotal);
-      setCreatedOrderId(nextOrderId);
+      setCreatedTrx(nextTrx);
       setIsOrderSuccessOpen(true);
     } finally {
       setIsSubmitting(false);
@@ -581,6 +581,35 @@ export default function CheckoutPage() {
                     <div className="flex items-center justify-between gap-4 mb-1">
                       <p className="text-lg md:text-xl font-mono text-gray-900 font-bold tracking-widest">
                         123 456 7890
+                      </p>
+                      <button
+                        type="button"
+                        onClick={handleCopyRekening}
+                        aria-label="Salin nomor rekening"
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold border transition cursor-pointer shrink-0 ${
+                          copied
+                            ? "bg-green-50 border-green-300 text-green-700"
+                            : "bg-yellow-50 hover:bg-yellow-100 border-yellow-300 text-yellow-800"
+                        }`}
+                      >
+                        {copied ? (
+                          <Check className="w-3.5 h-3.5" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                    </div>
+                    <p className="text-xs md:text-sm text-gray-600 font-medium">
+                      a.n. Warung In Sejahtera
+                    </p>
+                  </div>
+                  <div className="bg-white border border-gray-200 rounded-md p-3 md:p-4 mb-2.5 shadow-sm w-full md:min-w-[340px] md:w-fit">
+                    <p className="text-[10px] md:text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">
+                      Bank BRI
+                    </p>
+                    <div className="flex items-center justify-between gap-4 mb-1">
+                      <p className="text-lg md:text-xl font-mono text-gray-900 font-bold tracking-widest">
+                        0987 654 3210
                       </p>
                       <button
                         type="button"
@@ -1150,7 +1179,7 @@ export default function CheckoutPage() {
                 <div className="flex items-center justify-between">
                   <span className="text-gray-500">Nomor Pesanan</span>
                   <span className="font-bold text-gray-900">
-                    {createdOrderId}
+                    {createdTrx}
                   </span>
                 </div>
 

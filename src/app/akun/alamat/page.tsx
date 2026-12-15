@@ -123,10 +123,6 @@ export default function AlamatPage() {
 
           {/* Daftar Alamat */}
           <div className="pt-6">
-            <h3 className="text-sm md:text-base font-bold text-gray-900 mb-4">
-              Alamat
-            </h3>
-
             {addresses.length === 0 ? (
               <div className="border border-dashed border-gray-200 rounded-lg py-12 px-4 text-center">
                 <p className="text-xs sm:text-sm text-gray-500">

@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Image from "next/image";
 import { Plus, CheckCircle2, Package } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { useCart } from "@/context/CartContext";
 
 const TABS = ["Populer", "Terbaru", "Terlaris"];
 
@@ -51,6 +52,7 @@ function KatalogSkeleton() {
 function KatalogContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { isAdmin } = useCart();
 
   const searchKeyword = searchParams.get("search") || "";
   const categoryFilter = searchParams.get("kategori");
@@ -126,7 +128,7 @@ function KatalogContent() {
   }, [products, activeTab, searchKeyword, categoryFilter]);
 
   const handleAddToCart = (item: ProdukItem) => {
-    if (item.stok <= 0) return;
+    if (isAdmin || item.stok <= 0) return;
 
     try {
       const rawCart = localStorage.getItem("warungin_cart");
@@ -167,7 +169,7 @@ function KatalogContent() {
   return (
     <main className="max-w-7xl mx-auto px-4 sm:px-6 md:px-12 mt-6 sm:mt-8 pb-12">
       {/* Notifikasi Singkat Tambah ke Keranjang */}
-      {toastText && (
+      {toastText && !isAdmin && (
         <div className="fixed bottom-5 right-5 z-50 flex items-center gap-2 bg-gray-900 text-white text-xs sm:text-sm font-medium px-4 py-3 rounded-2xl shadow-lg">
           <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
           <span>{toastText}</span>
@@ -266,15 +268,17 @@ function KatalogContent() {
                     >
                       {isHabis ? "Stok Habis" : `Stok : ${item.stok}`}
                     </p>
-                    <button
-                      type="button"
-                      disabled={isHabis}
-                      onClick={() => handleAddToCart(item)}
-                      aria-label={`Tambah ${item.nama}`}
-                      className="w-7 h-7 sm:w-8 sm:h-8 bg-yellow-400 disabled:bg-gray-300 text-white rounded-full flex items-center justify-center hover:bg-yellow-500 transition shadow-sm cursor-pointer disabled:cursor-not-allowed shrink-0"
-                    >
-                      <Plus className="w-4 h-4 stroke-[2.5]" />
-                    </button>
+                    {!isAdmin && (
+                      <button
+                        type="button"
+                        disabled={isHabis}
+                        onClick={() => handleAddToCart(item)}
+                        aria-label={`Tambah ${item.nama}`}
+                        className="w-7 h-7 sm:w-8 sm:h-8 bg-yellow-400 disabled:bg-gray-300 text-white rounded-full flex items-center justify-center hover:bg-yellow-500 transition shadow-sm cursor-pointer disabled:cursor-not-allowed shrink-0"
+                      >
+                        <Plus className="w-4 h-4 stroke-[2.5]" />
+                      </button>
+                    )}
                   </div>
                 </div>
               );
