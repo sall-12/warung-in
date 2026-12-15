@@ -50,7 +50,6 @@ const NAMA_BULAN = [
 
 const SARAN_PENGELUARAN = [
   "Beli Plastik Kemasan",
-  "Beli Gas LPG",
   "Beli Lakban & Label",
   "Biaya Transportasi",
   "Beli Perlengkapan Toko",
@@ -60,7 +59,7 @@ const INITIAL_TRANSAKSI: TransaksiItem[] = [
   {
     id: "TRX-001",
     tipe: "penjualan",
-    judul: "Penjualan OrderId #1 - Faishal",
+    judul: "Penjualan TRX-001 - Faishal",
     nominal: 42500,
     keuntunganKotor: 20000,
     tanggal: "2026-12-11",
@@ -305,14 +304,6 @@ export default function PencatatanAdminPage() {
                 </button>
               </div>
 
-              <button
-                type="button"
-                onClick={openModalPengeluaran}
-                className="inline-flex items-center gap-1.5 bg-yellow-400 hover:bg-yellow-500 active:scale-[0.99] text-white font-bold text-xs sm:text-sm px-4 py-2.5 rounded-full shadow-xs transition cursor-pointer"
-              >
-                <Plus className="w-4 h-4 stroke-[2.5]" />
-                <span>Catat Pengeluaran</span>
-              </button>
             </div>
           </div>
 
@@ -343,9 +334,7 @@ export default function PencatatanAdminPage() {
                 <div className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-100 text-emerald-600 flex items-center justify-center">
                   <ShoppingCart className="w-5 h-5" />
                 </div>
-                <span className="w-8 h-8 rounded-full bg-gray-100 group-hover:bg-emerald-500 text-gray-500 group-hover:text-white flex items-center justify-center transition">
-                  <ChevronRight className="w-4 h-4" />
-                </span>
+                
               </div>
               <p className="text-xs sm:text-sm font-medium text-gray-500">
                 Total Penjualan
@@ -371,9 +360,6 @@ export default function PencatatanAdminPage() {
                 <div className="w-11 h-11 rounded-2xl bg-yellow-50 border border-yellow-200 text-amber-600 flex items-center justify-center">
                   <Banknote className="w-5 h-5" />
                 </div>
-                <span className="w-8 h-8 rounded-full bg-gray-100 group-hover:bg-yellow-400 text-gray-500 group-hover:text-white flex items-center justify-center transition">
-                  <ChevronRight className="w-4 h-4" />
-                </span>
               </div>
               <p className="text-xs sm:text-sm font-medium text-gray-500">
                 Total Keuntungan

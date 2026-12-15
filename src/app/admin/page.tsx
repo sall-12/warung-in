@@ -13,6 +13,7 @@ import {
   Building2,
   AlertTriangle,
   RotateCcw,
+  Ban,
 } from "lucide-react";
 import LoadingPopup from "@/components/LoadingPopup";
 import AdminSidebar from "@/components/AdminSidebar";
@@ -23,6 +24,7 @@ import {
   getServerOrdersSnapshot,
   updateOrderAdminStatus,
   rejectOrderPayment,
+  markOrderAsFailed,
   subscribeOrders,
 } from "@/lib/orderStore";
 
@@ -33,6 +35,13 @@ const ALASAN_TOLAK_CEPAT = [
   "Bukan bukti transfer yang valid",
 ];
 
+const ALASAN_GAGAL_CEPAT = [
+  "Stok barang habis",
+  "Pembeli tidak dapat dihubungi / alamat tidak valid",
+  "Pembayaran melewati batas waktu",
+  "Permintaan pembatalan dari pembeli",
+];
+
 export default function AdminPesananPage() {
   const orders = useSyncExternalStore(
     subscribeOrders,
@@ -41,7 +50,7 @@ export default function AdminPesananPage() {
   );
 
   const [filterGroup, setFilterGroup] = useState<
-    "ALL" | "MASUK" | "PROSES" | "SELESAI"
+    "ALL" | "MASUK" | "PROSES" | "SELESAI" | "GAGAL"
   >("ALL");
 
   const [detailOrder, setDetailOrder] = useState<SharedOrder | null>(null);
@@ -51,6 +60,10 @@ export default function AdminPesananPage() {
   // State Form Tolak Bukti Transfer
   const [isRejectingMode, setIsRejectingMode] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
+
+  // State Form Gagalkan Pesanan
+  const [isFailingMode, setIsFailingMode] = useState(false);
+  const [failReason, setFailReason] = useState("");
 
   const [isLoading, setIsLoading] = useState(false);
   const [loadingMsg, setLoadingMsg] = useState({
@@ -72,6 +85,18 @@ export default function AdminPesananPage() {
     setPaymentModalOrder(null);
   };
 
+  const openDetailModal = (order: SharedOrder) => {
+    setIsFailingMode(false);
+    setFailReason("");
+    setDetailOrder(order);
+  };
+
+  const closeDetailModal = () => {
+    setIsFailingMode(false);
+    setFailReason("");
+    setDetailOrder(null);
+  };
+
   const countMasuk = orders.filter((o) =>
     ["Pesanan Masuk", "Bukti Ditolak"].includes(o.adminStatus)
   ).length;
@@ -81,6 +106,7 @@ export default function AdminPesananPage() {
   const countSelesai = orders.filter(
     (o) => o.adminStatus === "Selesai"
   ).length;
+  const countGagal = orders.filter((o) => o.adminStatus === "Gagal").length;
 
   const displayedOrders = orders.filter((order) => {
     if (filterGroup === "MASUK")
@@ -90,6 +116,7 @@ export default function AdminPesananPage() {
         order.adminStatus
       );
     if (filterGroup === "SELESAI") return order.adminStatus === "Selesai";
+    if (filterGroup === "GAGAL") return order.adminStatus === "Gagal";
     return true;
   });
 
@@ -127,12 +154,30 @@ export default function AdminPesananPage() {
     setIsLoading(false);
   };
 
+  const handleConfirmFailOrder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!detailOrder || !failReason.trim()) return;
+
+    const targetOrder = detailOrder;
+    const trimmedReason = failReason.trim();
+
+    closeDetailModal();
+    setLoadingMsg({
+      title: "Membatalkan Pesanan...",
+      subtitle: `Status ${targetOrder.id} sedang diubah menjadi Gagal.`,
+    });
+    setIsLoading(true);
+    await new Promise((resolve) => setTimeout(resolve, 750));
+    markOrderAsFailed(targetOrder.id, trimmedReason);
+    setIsLoading(false);
+  };
+
   const getStatusBadgeStyle = (status: AdminOrderStatus) => {
     switch (status) {
       case "Pesanan Masuk":
         return "bg-amber-100 text-amber-800 border-amber-200";
       case "Bukti Ditolak":
-        return "bg-red-50 text-red-700 border-red-200";
+        return "bg-orange-50 text-orange-700 border-orange-200";
       case "Dikonfirmasi":
         return "bg-blue-50 text-blue-700 border-blue-200";
       case "Diproses":
@@ -141,6 +186,8 @@ export default function AdminPesananPage() {
         return "bg-purple-50 text-purple-700 border-purple-200";
       case "Selesai":
         return "bg-[#b6ddb9]/55 text-emerald-900 border-emerald-200";
+      case "Gagal":
+        return "bg-red-100 text-red-700 border-red-200";
     }
   };
 
@@ -198,7 +245,7 @@ export default function AdminPesananPage() {
           <button
             type="button"
             onClick={() => openPaymentModal(order)}
-            className="w-full py-2 px-3 rounded-full bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 font-bold text-xs transition cursor-pointer"
+            className="w-full py-2 px-3 rounded-full bg-orange-50 hover:bg-orange-100 border border-orange-200 text-orange-700 font-bold text-xs transition cursor-pointer"
           >
             Menunggu Upload Ulang
           </button>
@@ -245,7 +292,7 @@ export default function AdminPesananPage() {
             onClick={() =>
               handleAdvanceStatus(order, "Selesai", "Menyelesaikan Pesanan...")
             }
-            className="w-full py-2 px-3 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs transition cursor-pointer shadow-2xs"
+            className="w-full py-2 px-3 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition cursor-pointer shadow-2xs"
           >
             Selesaikan Pesanan
           </button>
@@ -261,6 +308,17 @@ export default function AdminPesananPage() {
             Selesai
           </button>
         );
+
+      case "Gagal":
+        return (
+          <button
+            type="button"
+            disabled
+            className="w-full py-2 px-3 rounded-full bg-red-100 text-red-700 font-bold text-xs cursor-default"
+          >
+            Pesanan Gagal
+          </button>
+        );
     }
   };
 
@@ -270,14 +328,14 @@ export default function AdminPesananPage() {
 
       {/* Area Konten Utama */}
       <main className="flex-1 p-4 sm:p-6 md:p-8 max-w-7xl mx-auto w-full">
-        {/* 3 Kartu Ringkasan Atas */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+        {/* 4 Kartu Ringkasan Atas */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
           <button
             type="button"
             onClick={() =>
               setFilterGroup(filterGroup === "MASUK" ? "ALL" : "MASUK")
             }
-            className={`bg-white rounded-2xl p-5 text-left border transition cursor-pointer shadow-2xs ${
+            className={`bg-white rounded-2xl p-4 sm:p-5 text-left border transition cursor-pointer shadow-2xs ${
               filterGroup === "MASUK"
                 ? "border-yellow-400 ring-2 ring-yellow-100"
                 : "border-gray-200/80 hover:border-yellow-300"
@@ -296,7 +354,7 @@ export default function AdminPesananPage() {
             onClick={() =>
               setFilterGroup(filterGroup === "PROSES" ? "ALL" : "PROSES")
             }
-            className={`bg-white rounded-2xl p-5 text-left border transition cursor-pointer shadow-2xs ${
+            className={`bg-white rounded-2xl p-4 sm:p-5 text-left border transition cursor-pointer shadow-2xs ${
               filterGroup === "PROSES"
                 ? "border-yellow-400 ring-2 ring-yellow-100"
                 : "border-gray-200/80 hover:border-yellow-300"
@@ -315,7 +373,7 @@ export default function AdminPesananPage() {
             onClick={() =>
               setFilterGroup(filterGroup === "SELESAI" ? "ALL" : "SELESAI")
             }
-            className={`bg-white rounded-2xl p-5 text-left border transition cursor-pointer shadow-2xs ${
+            className={`bg-white rounded-2xl p-4 sm:p-5 text-left border transition cursor-pointer shadow-2xs ${
               filterGroup === "SELESAI"
                 ? "border-emerald-400 ring-2 ring-emerald-100"
                 : "border-gray-200/80 hover:border-emerald-300"
@@ -326,6 +384,25 @@ export default function AdminPesananPage() {
             </p>
             <p className="text-2xl sm:text-3xl font-extrabold text-emerald-600">
               {countSelesai}
+            </p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              setFilterGroup(filterGroup === "GAGAL" ? "ALL" : "GAGAL")
+            }
+            className={`bg-white rounded-2xl p-4 sm:p-5 text-left border transition cursor-pointer shadow-2xs ${
+              filterGroup === "GAGAL"
+                ? "border-red-400 ring-2 ring-red-100"
+                : "border-gray-200/80 hover:border-red-300"
+            }`}
+          >
+            <p className="text-xs sm:text-sm font-semibold text-gray-600 mb-2">
+              Pesanan Gagal
+            </p>
+            <p className="text-2xl sm:text-3xl font-extrabold text-red-600">
+              {countGagal}
             </p>
           </button>
         </div>
@@ -377,16 +454,26 @@ export default function AdminPesananPage() {
                   </span>
                 </div>
 
-                {/* Banner Alasan Penolakan jika status Bukti Ditolak */}
+                {/* Banner Alasan Penolakan Bukti */}
                 {order.adminStatus === "Bukti Ditolak" &&
                   order.alasanPenolakan && (
-                    <div className="mb-3 rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-[11px] text-red-700 flex items-start gap-2">
-                      <AlertTriangle className="w-3.5 h-3.5 text-red-500 shrink-0 mt-0.5" />
+                    <div className="mb-3 rounded-xl bg-orange-50 border border-orange-200 px-3 py-2 text-[11px] text-orange-800 flex items-start gap-2">
+                      <AlertTriangle className="w-3.5 h-3.5 text-orange-500 shrink-0 mt-0.5" />
                       <span>
                         <strong>Ditolak:</strong> {order.alasanPenolakan}
                       </span>
                     </div>
                   )}
+
+                {/* Banner Alasan Pesanan Gagal */}
+                {order.adminStatus === "Gagal" && order.alasanGagal && (
+                  <div className="mb-3 rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-[11px] text-red-700 flex items-start gap-2">
+                    <Ban className="w-3.5 h-3.5 text-red-500 shrink-0 mt-0.5" />
+                    <span>
+                      <strong>Alasan Gagal:</strong> {order.alasanGagal}
+                    </span>
+                  </div>
+                )}
 
                 <div className="flex items-center gap-2 mb-3">
                   {getPaymentBadge(order.metodePembayaran)}
@@ -441,7 +528,7 @@ export default function AdminPesananPage() {
                 <div className="grid grid-cols-2 gap-2.5">
                   <button
                     type="button"
-                    onClick={() => setDetailOrder(order)}
+                    onClick={() => openDetailModal(order)}
                     className="w-full py-2 px-3 rounded-full border border-gray-300 hover:border-yellow-400 hover:bg-yellow-50/50 text-gray-700 font-semibold text-xs transition cursor-pointer"
                   >
                     Details
@@ -463,7 +550,7 @@ export default function AdminPesananPage() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-3xl max-w-md w-full overflow-hidden shadow-2xl border border-gray-100 relative"
+            className="bg-white rounded-3xl max-w-md w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-gray-100 relative"
           >
             <div className="h-1.5 bg-gradient-to-r from-yellow-400 via-amber-400 to-emerald-400" />
 
@@ -678,21 +765,21 @@ export default function AdminPesananPage() {
         </div>
       )}
 
-      {/* POP-UP 2: Details Pesanan Lengkap */}
+      {/* POP-UP 2: Details Pesanan Lengkap + Opsi Batalkan / Gagalkan Pesanan */}
       {detailOrder && (
         <div
-          onClick={() => setDetailOrder(null)}
+          onClick={closeDetailModal}
           className="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-3xl max-w-md w-full overflow-hidden shadow-2xl border border-gray-100 relative"
+            className="bg-white rounded-3xl max-w-md w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-gray-100 relative"
           >
             <div className="h-1.5 bg-gradient-to-r from-yellow-400 via-amber-400 to-emerald-400" />
             <div className="p-6">
               <button
                 type="button"
-                onClick={() => setDetailOrder(null)}
+                onClick={closeDetailModal}
                 aria-label="Tutup"
                 className="absolute top-4 right-4 text-gray-400 hover:text-gray-700 cursor-pointer"
               >
@@ -760,6 +847,12 @@ export default function AdminPesananPage() {
                 </div>
               </div>
 
+              {detailOrder.adminStatus === "Gagal" && detailOrder.alasanGagal && (
+                <div className="mb-4 rounded-xl bg-red-50 border border-red-200 p-3 text-xs text-red-700">
+                  <strong>Alasan Gagal:</strong> {detailOrder.alasanGagal}
+                </div>
+              )}
+
               <div className="flex items-center justify-between pt-3 border-t border-gray-100 mb-5 text-sm">
                 <span className="font-bold text-gray-800">Total Tagihan</span>
                 <span className="font-extrabold text-amber-600 text-base">
@@ -767,9 +860,74 @@ export default function AdminPesananPage() {
                 </span>
               </div>
 
+              {/* Opsi Gagalkan / Batalkan Pesanan jika belum Selesai / belum Gagal */}
+              {!["Selesai", "Gagal"].includes(detailOrder.adminStatus) && (
+                <div className="mb-3">
+                  {!isFailingMode ? (
+                    <button
+                      type="button"
+                      onClick={() => setIsFailingMode(true)}
+                      className="w-full py-2.5 rounded-full border border-red-200 bg-red-50 hover:bg-red-100 text-red-600 font-bold text-xs transition cursor-pointer flex items-center justify-center gap-1.5"
+                    >
+                      <Ban className="w-3.5 h-3.5" />
+                      <span>Gagalkan / Batalkan Pesanan</span>
+                    </button>
+                  ) : (
+                    <form
+                      onSubmit={handleConfirmFailOrder}
+                      className="rounded-2xl bg-red-50/70 border border-red-200 p-3.5 space-y-2.5"
+                    >
+                      <label className="block text-xs font-bold text-red-700">
+                        Alasan Pesanan Gagal
+                      </label>
+                      <div className="flex flex-wrap gap-1.5">
+                        {ALASAN_GAGAL_CEPAT.map((alasan) => (
+                          <button
+                            key={alasan}
+                            type="button"
+                            onClick={() => setFailReason(alasan)}
+                            className={`px-2.5 py-1 rounded-full text-[11px] font-medium border transition cursor-pointer ${
+                              failReason === alasan
+                                ? "bg-red-500 text-white border-red-500"
+                                : "bg-white text-gray-600 border-gray-200 hover:border-red-300"
+                            }`}
+                          >
+                            {alasan}
+                          </button>
+                        ))}
+                      </div>
+                      <input
+                        type="text"
+                        required
+                        autoFocus
+                        value={failReason}
+                        onChange={(e) => setFailReason(e.target.value)}
+                        placeholder="Tulis alasan pesanan dibatalkan / gagal..."
+                        className="w-full bg-white border border-red-300 rounded-xl px-3 py-2 text-xs text-gray-900 focus:outline-none focus:ring-2 focus:ring-red-100"
+                      />
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setIsFailingMode(false)}
+                          className="flex-1 py-2 rounded-full bg-white border border-gray-300 text-gray-700 font-semibold text-xs hover:bg-gray-50 transition cursor-pointer"
+                        >
+                          Batal
+                        </button>
+                        <button
+                          type="submit"
+                          className="flex-1 py-2 rounded-full bg-red-600 hover:bg-red-700 text-white font-bold text-xs transition cursor-pointer"
+                        >
+                          Konfirmasi Gagal
+                        </button>
+                      </div>
+                    </form>
+                  )}
+                </div>
+              )}
+
               <button
                 type="button"
-                onClick={() => setDetailOrder(null)}
+                onClick={closeDetailModal}
                 className="w-full bg-yellow-400 hover:bg-yellow-500 text-white font-bold text-sm py-2.5 rounded-full transition cursor-pointer"
               >
                 Tutup

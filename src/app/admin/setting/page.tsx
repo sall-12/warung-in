@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import {
   ChevronRight,
   Lock,
-  LogOut,
   Pencil,
   X,
   Check,
@@ -28,7 +27,7 @@ export default function AdminSettingPage() {
 
   const [isEditing, setIsEditing] = useState(false);
   const [formData, setFormData] = useState(profile);
-  const [isLogoutOpen, setIsLogoutOpen] = useState(false);
+  
 
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
   const [newPassword, setNewPassword] = useState("");
@@ -196,16 +195,7 @@ export default function AdminSettingPage() {
     });
   };
 
-  const handleLogout = async () => {
-    setIsLogoutOpen(false);
-    setLoadingMsg({
-      title: "Keluar dari Akun...",
-      subtitle: "Sedang mengakhiri sesi admin.",
-    });
-    setIsLoading(true);
-    await supabase.auth.signOut();
-    router.replace("/login");
-  };
+  
 
   return (
     <div className="min-h-screen bg-gray-100 flex flex-col md:flex-row font-sans">
@@ -381,26 +371,6 @@ export default function AdminSettingPage() {
           </div>
           <ChevronRight className="w-5 h-5 text-gray-400 group-hover:text-gray-700 group-hover:translate-x-0.5 transition" />
         </button>
-
-        {/* 3. Menu: Log Out */}
-        <button
-          type="button"
-          onClick={() => setIsLogoutOpen(true)}
-          className="w-full bg-white rounded-xl px-5 py-4 flex items-center justify-between shadow-xs border border-gray-100 hover:border-red-300 hover:bg-red-50/40 transition cursor-pointer group"
-        >
-          <div className="flex items-center gap-4">
-            <LogOut className="w-5 h-5 text-red-600 shrink-0 group-hover:scale-110 transition" />
-            <div className="text-left">
-              <span className="block text-sm font-bold text-red-600">
-                Log Out
-              </span>
-              <span className="block text-xs text-gray-500">
-                Keluar dari sesi akun saat ini
-              </span>
-            </div>
-          </div>
-          <ChevronRight className="w-5 h-5 text-gray-400 group-hover:text-red-500 group-hover:translate-x-0.5 transition" />
-        </button>
       </main>
 
       {/* Modal Ganti Kata Sandi */}
@@ -499,49 +469,7 @@ export default function AdminSettingPage() {
       )}
 
       {/* Modal Konfirmasi Log Out */}
-      {isLogoutOpen && (
-        <div
-          onClick={() => setIsLogoutOpen(false)}
-          className="fixed inset-0 bg-black/45 z-50 flex items-center justify-center p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-2xl max-w-md w-full p-6 shadow-lg relative text-center"
-          >
-            <button
-              type="button"
-              onClick={() => setIsLogoutOpen(false)}
-              aria-label="Tutup"
-              className="absolute top-4 right-4 text-gray-400 hover:text-gray-700 cursor-pointer"
-            >
-              <X className="w-5 h-5" />
-            </button>
-
-            <h3 className="text-base font-bold text-gray-900 mb-2">
-              Keluar dari Akun?
-            </h3>
-            <p className="text-xs sm:text-sm text-gray-500 mb-6">
-              Anda perlu masuk kembali untuk mengakses halaman admin Warung.in.
-            </p>
-            <div className="flex gap-3">
-              <button
-                type="button"
-                onClick={() => setIsLogoutOpen(false)}
-                className="flex-1 border border-gray-300 text-gray-700 font-semibold text-sm py-2 rounded-full hover:bg-gray-50 transition cursor-pointer"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="flex-1 bg-red-500 hover:bg-red-600 text-white font-bold text-sm py-2 rounded-full transition flex items-center justify-center cursor-pointer"
-              >
-                Log Out
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      
 
       <LoadingPopup
         isOpen={isLoading}

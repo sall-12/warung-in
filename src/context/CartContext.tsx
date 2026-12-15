@@ -5,6 +5,7 @@ import {
   useContext,
   useEffect,
   useState,
+  useSyncExternalStore,
   ReactNode,
 } from "react";
 import { supabase } from "@/lib/supabase";
@@ -22,6 +23,7 @@ interface CartContextType {
   items: CartItem[];
   totalItems: number;
   isAdmin: boolean;
+  isCartLoaded: boolean;
   addToCart: (product: {
     id: number;
     nama: string;
@@ -32,31 +34,89 @@ interface CartContextType {
   toggleSelectItem: (id: number) => void;
   updateQty: (id: number, delta: number) => void;
   removeItem: (id: number) => void;
+  removeSelectedItems: () => void;
 }
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
 
-const INITIAL_CART: CartItem[] = [
-  {
-    id: 101,
-    nama: "Indomie Goreng",
-    harga: 3500,
-    qty: 1,
-    gambar: "",
-    selected: true,
-  },
-  {
-    id: 102,
-    nama: "Ayam 500gram",
-    harga: 30000,
-    qty: 1,
-    gambar: "",
-    selected: true,
-  },
-];
+const CART_STORAGE_KEY = "warungin_cart";
+const SERVER_CART_SNAPSHOT: CartItem[] = [];
+
+let cachedCartRaw: string | null = null;
+let cachedCartItems: CartItem[] = SERVER_CART_SNAPSHOT;
+
+function getServerCartSnapshot(): CartItem[] {
+  return SERVER_CART_SNAPSHOT;
+}
+
+function getStoredCartSnapshot(): CartItem[] {
+  if (typeof window === "undefined") return SERVER_CART_SNAPSHOT;
+
+  try {
+    const raw = window.localStorage.getItem(CART_STORAGE_KEY);
+    if (!raw) {
+      if (cachedCartRaw !== null) {
+        cachedCartRaw = null;
+        cachedCartItems = SERVER_CART_SNAPSHOT;
+      }
+      return cachedCartItems;
+    }
+
+    if (raw === cachedCartRaw) {
+      return cachedCartItems;
+    }
+
+    const parsed = JSON.parse(raw) as CartItem[];
+    cachedCartRaw = raw;
+    cachedCartItems = Array.isArray(parsed) ? parsed : SERVER_CART_SNAPSHOT;
+    return cachedCartItems;
+  } catch {
+    return SERVER_CART_SNAPSHOT;
+  }
+}
+
+function subscribeCart(listener: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+
+  const handleStorage = (e: StorageEvent) => {
+    if (e.key === null || e.key === CART_STORAGE_KEY) {
+      listener();
+    }
+  };
+
+  window.addEventListener("storage", handleStorage);
+  window.addEventListener("cartUpdated", listener);
+
+  return () => {
+    window.removeEventListener("storage", handleStorage);
+    window.removeEventListener("cartUpdated", listener);
+  };
+}
+
+const emptySubscribe = () => () => {};
+const getClientHydrated = () => true;
+const getServerHydrated = () => false;
+
+function persistCart(nextItems: CartItem[]) {
+  if (typeof window === "undefined") return;
+  const serialized = JSON.stringify(nextItems);
+  window.localStorage.setItem(CART_STORAGE_KEY, serialized);
+  cachedCartRaw = serialized;
+  cachedCartItems = nextItems;
+  window.dispatchEvent(new Event("cartUpdated"));
+}
 
 export function CartProvider({ children }: { children: ReactNode }) {
-  const [items, setItems] = useState<CartItem[]>(INITIAL_CART);
+  const items = useSyncExternalStore(
+    subscribeCart,
+    getStoredCartSnapshot,
+    getServerCartSnapshot
+  );
+  const isCartLoaded = useSyncExternalStore(
+    emptySubscribe,
+    getClientHydrated,
+    getServerHydrated
+  );
   const [isAdmin, setIsAdmin] = useState(false);
 
   useEffect(() => {
@@ -78,15 +138,24 @@ export function CartProvider({ children }: { children: ReactNode }) {
         .from("profiles")
         .select("role")
         .eq("id", user.id)
-        .single();
+        .maybeSingle();
 
       if (!isMounted) return;
 
-      const adminStatus = profile?.role === "admin";
+      const roleValue = String(
+        profile?.role ||
+          user.user_metadata?.role ||
+          user.app_metadata?.role ||
+          ""
+      )
+        .trim()
+        .toLowerCase();
+
+      const adminStatus = roleValue === "admin";
       setIsAdmin(adminStatus);
 
       if (adminStatus) {
-        setItems([]);
+        persistCart([]);
       }
     };
 
@@ -98,9 +167,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
       checkRole();
     });
 
+    window.addEventListener("focus", checkRole);
+
     return () => {
       isMounted = false;
       subscription.unsubscribe();
+      window.removeEventListener("focus", checkRole);
     };
   }, []);
 
@@ -120,38 +192,44 @@ export function CartProvider({ children }: { children: ReactNode }) {
         ? product.harga
         : Number(String(product.harga).replace(/[^0-9]/g, "")) || 0;
 
-    setItems((prev) => {
-      const existing = prev.find((item) => item.id === product.id);
-      if (existing) {
-        return prev.map((item) =>
-          item.id === product.id ? { ...item, qty: item.qty + 1 } : item
-        );
-      }
-      return [
-        ...prev,
-        {
-          id: product.id,
-          nama: product.nama,
-          harga: numericPrice,
-          qty: 1,
-          gambar: product.gambar || "",
-          selected: true,
-        },
-      ];
-    });
+    const currentItems = getStoredCartSnapshot();
+    const existing = currentItems.find((item) => item.id === product.id);
+    const nextItems = existing
+      ? currentItems.map((item) =>
+          item.id === product.id
+            ? { ...item, qty: item.qty + 1, selected: true }
+            : item
+        )
+      : [
+          ...currentItems,
+          {
+            id: product.id,
+            nama: product.nama,
+            harga: numericPrice,
+            qty: 1,
+            gambar: product.gambar || "",
+            selected: true,
+          },
+        ];
+
+    persistCart(nextItems);
   };
 
   const toggleSelectAll = () => {
     if (isAdmin) return;
+    const currentItems = getStoredCartSnapshot();
     const isAllSelected =
-      items.length > 0 && items.every((item) => item.selected);
-    setItems(items.map((item) => ({ ...item, selected: !isAllSelected })));
+      currentItems.length > 0 && currentItems.every((item) => item.selected);
+    persistCart(
+      currentItems.map((item) => ({ ...item, selected: !isAllSelected }))
+    );
   };
 
   const toggleSelectItem = (id: number) => {
     if (isAdmin) return;
-    setItems(
-      items.map((item) =>
+    const currentItems = getStoredCartSnapshot();
+    persistCart(
+      currentItems.map((item) =>
         item.id === id ? { ...item, selected: !item.selected } : item
       )
     );
@@ -159,15 +237,22 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const updateQty = (id: number, delta: number) => {
     if (isAdmin) return;
-    setItems(
-      items.map((item) =>
+    const currentItems = getStoredCartSnapshot();
+    persistCart(
+      currentItems.map((item) =>
         item.id === id ? { ...item, qty: Math.max(1, item.qty + delta) } : item
       )
     );
   };
 
   const removeItem = (id: number) => {
-    setItems(items.filter((item) => item.id !== id));
+    const currentItems = getStoredCartSnapshot();
+    persistCart(currentItems.filter((item) => item.id !== id));
+  };
+
+  const removeSelectedItems = () => {
+    const currentItems = getStoredCartSnapshot();
+    persistCart(currentItems.filter((item) => !item.selected));
   };
 
   return (
@@ -176,11 +261,13 @@ export function CartProvider({ children }: { children: ReactNode }) {
         items: activeItems,
         totalItems,
         isAdmin,
+        isCartLoaded,
         addToCart,
         toggleSelectAll,
         toggleSelectItem,
         updateQty,
         removeItem,
+        removeSelectedItems,
       }}
     >
       {children}

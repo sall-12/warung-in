@@ -17,6 +17,7 @@ import {
   Building2,
   X,
   CheckCircle2,
+  Ban,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import LoadingPopup from "@/components/LoadingPopup";
@@ -32,10 +33,10 @@ import {
 const STATUS_TABS: ("SEMUA" | BuyerOrderStatus)[] = [
   "SEMUA",
   "Menunggu Konfirmasi",
-  "Bukti Ditolak",
   "Sedang Diproses",
   "Sedang Diantar",
   "Selesai",
+  "Gagal",
 ];
 
 export default function PesananSayaPage() {
@@ -95,13 +96,15 @@ export default function PesananSayaPage() {
       case "Menunggu Konfirmasi":
         return "bg-amber-100 text-amber-800 border-amber-200";
       case "Bukti Ditolak":
-        return "bg-red-50 text-red-700 border-red-200";
+        return "bg-orange-50 text-orange-700 border-orange-200";
       case "Sedang Diproses":
         return "bg-yellow-100 text-yellow-800 border-yellow-300";
       case "Sedang Diantar":
         return "bg-purple-50 text-purple-700 border-purple-200";
       case "Selesai":
         return "bg-[#b6ddb9]/55 text-emerald-900 border-emerald-200";
+      case "Gagal":
+        return "bg-red-100 text-red-700 border-red-200";
     }
   };
 
@@ -260,9 +263,9 @@ export default function PesananSayaPage() {
 
                 {/* Kotak Peringatan & Upload Ulang Jika Bukti Ditolak */}
                 {order.adminStatus === "Bukti Ditolak" && (
-                  <div className="my-3.5 rounded-xl bg-red-50 border border-red-200 p-4 space-y-3">
-                    <div className="flex items-start gap-2.5 text-xs text-red-700">
-                      <AlertTriangle className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
+                  <div className="my-3.5 rounded-xl bg-orange-50 border border-orange-200 p-4 space-y-3">
+                    <div className="flex items-start gap-2.5 text-xs text-orange-800">
+                      <AlertTriangle className="w-4 h-4 text-orange-500 shrink-0 mt-0.5" />
                       <div>
                         <p className="font-bold">
                           Bukti Transfer Ditolak Admin
@@ -284,6 +287,20 @@ export default function PesananSayaPage() {
                         className="hidden"
                       />
                     </label>
+                  </div>
+                )}
+
+                {/* Kotak Info Jika Pesanan Gagal */}
+                {order.adminStatus === "Gagal" && (
+                  <div className="my-3.5 rounded-xl bg-red-50 border border-red-200 p-4 flex items-start gap-2.5 text-xs text-red-700">
+                    <Ban className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
+                    <div>
+                      <p className="font-bold">Pesanan Gagal / Dibatalkan</p>
+                      <p className="mt-0.5 leading-relaxed">
+                        {order.alasanGagal ||
+                          "Pesanan tidak dapat diproses oleh warung."}
+                      </p>
+                    </div>
                   </div>
                 )}
 
@@ -320,7 +337,7 @@ export default function PesananSayaPage() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-3xl max-w-md w-full overflow-hidden shadow-2xl border border-gray-100 relative"
+            className="bg-white rounded-3xl max-w-md w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-gray-100 relative"
           >
             <div className="h-1.5 bg-gradient-to-r from-yellow-400 via-amber-400 to-emerald-400" />
             <div className="p-6">
@@ -393,6 +410,12 @@ export default function PesananSayaPage() {
                   </span>
                 </div>
               </div>
+
+              {detailOrder.adminStatus === "Gagal" && detailOrder.alasanGagal && (
+                <div className="mb-4 rounded-xl bg-red-50 border border-red-200 p-3 text-xs text-red-700">
+                  <strong>Alasan Gagal:</strong> {detailOrder.alasanGagal}
+                </div>
+              )}
 
               {detailOrder.buktiTransferUrl &&
                 detailOrder.metodePembayaran !== "COD" && (

@@ -15,6 +15,20 @@ import {
 import { supabase } from "@/lib/supabase";
 import LoadingPopup from "@/components/LoadingPopup";
 
+function getSafeRedirectPath(): string {
+  if (typeof window === "undefined") return "/";
+  const params = new URLSearchParams(window.location.search);
+  const redirectTo = params.get("redirect");
+  if (
+    redirectTo &&
+    redirectTo.startsWith("/") &&
+    !redirectTo.startsWith("//")
+  ) {
+    return redirectTo;
+  }
+  return "/";
+}
+
 export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -23,7 +37,7 @@ export default function LoginPage() {
   const [errorMsg, setErrorMsg] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 
-  // Jika user sudah login di Supabase, langsung arahkan tanpa perlu login ulang
+  // Jika user sudah login di Supabase, langsung arahkan ke tujuan redirect
   useEffect(() => {
     let isMounted = true;
 
@@ -38,19 +52,23 @@ export default function LoginPage() {
         .from("profiles")
         .select("role")
         .eq("id", user.id)
-        .single();
+        .maybeSingle();
 
       if (!isMounted) return;
 
-      const params = new URLSearchParams(window.location.search);
-      const redirectTo = params.get("redirect");
+      const roleValue = String(
+        profile?.role ||
+          user.user_metadata?.role ||
+          user.app_metadata?.role ||
+          ""
+      )
+        .trim()
+        .toLowerCase();
 
-      if (profile?.role === "admin") {
+      if (roleValue === "admin") {
         router.replace("/admin");
-      } else if (redirectTo && redirectTo.startsWith("/")) {
-        router.replace(redirectTo);
       } else {
-        router.replace("/");
+        router.replace(getSafeRedirectPath());
       }
     };
 
@@ -63,41 +81,47 @@ export default function LoginPage() {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoading) return;
+
     setErrorMsg("");
     setIsLoading(true);
 
-    const { data: authData, error: authError } =
-      await supabase.auth.signInWithPassword({
-        email: email.trim(),
-        password,
-      });
+    try {
+      const { data: authData, error: authError } =
+        await supabase.auth.signInWithPassword({
+          email: email.trim(),
+          password,
+        });
 
-    if (authError || !authData.user) {
+      if (authError || !authData.user) {
+        setErrorMsg("Email atau kata sandi salah. Silakan periksa kembali.");
+        return;
+      }
+
+      // Cek role user di tabel profiles
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("role")
+        .eq("id", authData.user.id)
+        .maybeSingle();
+
+      const roleValue = String(
+        profile?.role ||
+          authData.user.user_metadata?.role ||
+          authData.user.app_metadata?.role ||
+          ""
+      )
+        .trim()
+        .toLowerCase();
+
+      if (roleValue === "admin") {
+        router.replace("/admin");
+      } else {
+        router.replace(getSafeRedirectPath());
+      }
+    } finally {
       setIsLoading(false);
-      setErrorMsg("Email atau kata sandi salah. Silakan periksa kembali.");
-      return;
     }
-
-    // Cek role user di tabel profiles
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("role")
-      .eq("id", authData.user.id)
-      .single();
-
-    setIsLoading(false);
-
-    const params = new URLSearchParams(window.location.search);
-    const redirectTo = params.get("redirect");
-
-    if (profile?.role === "admin") {
-      router.replace("/admin");
-    } else if (redirectTo && redirectTo.startsWith("/")) {
-      router.replace(redirectTo);
-    } else {
-      router.replace("/");
-    }
-    router.refresh();
   };
 
   return (

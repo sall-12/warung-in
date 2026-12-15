@@ -15,6 +15,8 @@ import {
   Package,
   Tag,
   AlertCircle,
+  Camera,
+  Loader2,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import LoadingPopup from "@/components/LoadingPopup";
@@ -64,13 +66,17 @@ export default function AdminKategoriProdukPage() {
     gambar_url: "",
   });
 
+  // State Modal Tambah & Kelola Kategori
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
-  const [editingCategory, setEditingCategory] = useState<CategoryItem | null>(
-    null
-  );
   const [categoryNameInput, setCategoryNameInput] = useState("");
   const [categoryImageFile, setCategoryImageFile] = useState<File | null>(null);
   const [categoryImagePreview, setCategoryImagePreview] = useState("");
+
+  // State Inline Edit Nama & Direct Upload Foto Kategori
+  const [inlineEditingId, setInlineEditingId] = useState<string | null>(null);
+  const [inlineEditingName, setInlineEditingName] = useState("");
+  const [savingInlineId, setSavingInlineId] = useState<string | null>(null);
+  const [uploadingPhotoId, setUploadingPhotoId] = useState<string | null>(null);
 
   const [deleteTarget, setDeleteTarget] = useState<
     { type: "single"; product: ProductItem } | { type: "bulk" } | null
@@ -301,10 +307,11 @@ export default function AdminKategoriProdukPage() {
   };
 
   const resetCategoryForm = () => {
-    setEditingCategory(null);
     setCategoryNameInput("");
     setCategoryImageFile(null);
     setCategoryImagePreview("");
+    setInlineEditingId(null);
+    setInlineEditingName("");
     if (categoryFileInputRef.current) {
       categoryFileInputRef.current.value = "";
     }
@@ -316,14 +323,9 @@ export default function AdminKategoriProdukPage() {
     setIsCategoryModalOpen(true);
   };
 
-  const startEditCategory = (cat: CategoryItem) => {
-    setEditingCategory(cat);
-    setCategoryNameInput(cat.nama);
-    setCategoryImageFile(null);
-    setCategoryImagePreview(cat.gambar_url || "");
-    if (categoryFileInputRef.current) {
-      categoryFileInputRef.current.value = "";
-    }
+  const closeCategoryModal = () => {
+    setIsCategoryModalOpen(false);
+    resetCategoryForm();
   };
 
   const handleCategoryImageUpload = (
@@ -335,24 +337,20 @@ export default function AdminKategoriProdukPage() {
     setCategoryImagePreview(URL.createObjectURL(file));
   };
 
-  const handleSaveCategory = async (e: React.FormEvent) => {
+  const handleAddCategory = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = categoryNameInput.trim();
     if (!trimmed) return;
 
     setErrorBanner(null);
     setLoadingMsg({
-      title: editingCategory
-        ? "Memperbarui Kategori..."
-        : "Menambah Kategori...",
+      title: "Menambah Kategori...",
       subtitle: `Kategori "${trimmed}" sedang disimpan.`,
     });
     setIsLoading(true);
 
     try {
-      let finalGambarUrl: string | null = editingCategory
-        ? editingCategory.gambar_url
-        : null;
+      let finalGambarUrl: string | null = null;
 
       if (categoryImageFile) {
         finalGambarUrl = await uploadImageToSupabase(
@@ -361,51 +359,25 @@ export default function AdminKategoriProdukPage() {
         );
       }
 
-      if (editingCategory) {
-        const { data, error } = await supabase
-          .from("categories")
-          .update({
-            nama: trimmed,
-            gambar_url: finalGambarUrl,
-          })
-          .eq("id", editingCategory.id)
-          .select("id, nama, gambar_url")
-          .single();
+      const { data, error } = await supabase
+        .from("categories")
+        .insert({
+          nama: trimmed,
+          gambar_url: finalGambarUrl,
+        })
+        .select("id, nama, gambar_url")
+        .single();
 
-        if (error) {
-          throw new Error(
-            error.code === "23505"
-              ? `Kategori "${trimmed}" sudah ada.`
-              : "Gagal memperbarui kategori: " + error.message
-          );
-        }
+      if (error) {
+        throw new Error(
+          error.code === "23505"
+            ? `Kategori "${trimmed}" sudah ada.`
+            : "Gagal menambah kategori: " + error.message
+        );
+      }
 
-        if (data) {
-          setCategories((prev) =>
-            prev.map((c) => (c.id === editingCategory.id ? data : c))
-          );
-        }
-      } else {
-        const { data, error } = await supabase
-          .from("categories")
-          .insert({
-            nama: trimmed,
-            gambar_url: finalGambarUrl,
-          })
-          .select("id, nama, gambar_url")
-          .single();
-
-        if (error) {
-          throw new Error(
-            error.code === "23505"
-              ? `Kategori "${trimmed}" sudah ada.`
-              : "Gagal menambah kategori: " + error.message
-          );
-        }
-
-        if (data) {
-          setCategories((prev) => [...prev, data]);
-        }
+      if (data) {
+        setCategories((prev) => [...prev, data]);
       }
 
       resetCategoryForm();
@@ -413,10 +385,112 @@ export default function AdminKategoriProdukPage() {
       const message =
         err instanceof Error
           ? err.message
-          : "Terjadi kesalahan saat menyimpan kategori.";
+          : "Terjadi kesalahan saat menambah kategori.";
       setErrorBanner(message);
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  // Mulai edit nama kategori langsung di dalam barisnya
+  const startInlineEdit = (cat: CategoryItem) => {
+    setErrorBanner(null);
+    setInlineEditingId(cat.id);
+    setInlineEditingName(cat.nama);
+  };
+
+  const cancelInlineEdit = () => {
+    setInlineEditingId(null);
+    setInlineEditingName("");
+  };
+
+  // Simpan perubahan nama kategori dari kolom inline
+  const handleSaveInlineEdit = async (categoryId: string) => {
+    const trimmed = inlineEditingName.trim();
+    const currentCat = categories.find((c) => c.id === categoryId);
+
+    if (!trimmed) return;
+    if (currentCat && currentCat.nama === trimmed) {
+      cancelInlineEdit();
+      return;
+    }
+
+    setErrorBanner(null);
+    setSavingInlineId(categoryId);
+
+    try {
+      const { data, error } = await supabase
+        .from("categories")
+        .update({ nama: trimmed })
+        .eq("id", categoryId)
+        .select("id, nama, gambar_url")
+        .single();
+
+      if (error) {
+        throw new Error(
+          error.code === "23505"
+            ? `Kategori "${trimmed}" sudah ada.`
+            : "Gagal memperbarui nama kategori: " + error.message
+        );
+      }
+
+      if (data) {
+        setCategories((prev) =>
+          prev.map((c) => (c.id === categoryId ? data : c))
+        );
+      }
+
+      cancelInlineEdit();
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : "Terjadi kesalahan saat memperbarui nama kategori.";
+      setErrorBanner(message);
+    } finally {
+      setSavingInlineId(null);
+    }
+  };
+
+  // Upload foto langsung saat ikon kamera pada baris kategori diklik
+  const handleDirectCategoryPhotoUpload = async (
+    categoryId: string,
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    setErrorBanner(null);
+    setUploadingPhotoId(categoryId);
+
+    try {
+      const finalGambarUrl = await uploadImageToSupabase(file, "kategori");
+
+      const { data, error } = await supabase
+        .from("categories")
+        .update({ gambar_url: finalGambarUrl })
+        .eq("id", categoryId)
+        .select("id, nama, gambar_url")
+        .single();
+
+      if (error) {
+        throw new Error("Gagal memperbarui foto kategori: " + error.message);
+      }
+
+      if (data) {
+        setCategories((prev) =>
+          prev.map((c) => (c.id === categoryId ? data : c))
+        );
+      }
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : "Terjadi kesalahan saat mengunggah foto kategori.";
+      setErrorBanner(message);
+    } finally {
+      setUploadingPhotoId(null);
     }
   };
 
@@ -432,8 +506,8 @@ export default function AdminKategoriProdukPage() {
       return;
     }
 
-    if (editingCategory?.id === categoryId) {
-      resetCategoryForm();
+    if (inlineEditingId === categoryId) {
+      cancelInlineEdit();
     }
 
     setCategories((prev) => prev.filter((c) => c.id !== categoryId));
@@ -502,7 +576,7 @@ export default function AdminKategoriProdukPage() {
 
       {/* Area Konten Utama */}
       <main className="flex-1 p-4 sm:p-6 md:p-8 max-w-7xl mx-auto w-full space-y-5">
-        {errorBanner && (
+        {errorBanner && !isCategoryModalOpen && (
           <div className="bg-red-50 border border-red-200 text-red-700 rounded-2xl px-4 py-3 text-xs sm:text-sm flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
@@ -548,22 +622,22 @@ export default function AdminKategoriProdukPage() {
             />
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={openAddProductModal}
-              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 bg-yellow-400 hover:bg-yellow-500 active:scale-[0.99] text-white font-bold text-xs sm:text-sm px-5 py-2 rounded-full transition shadow-2xs cursor-pointer"
+              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 bg-yellow-400 hover:bg-yellow-500 active:scale-[0.99] text-white font-bold text-xs sm:text-sm px-3.5 sm:px-5 py-2 rounded-full whitespace-nowrap transition shadow-2xs cursor-pointer"
             >
-              <Plus className="w-4 h-4 stroke-[2.5]" />
+              <Plus className="w-4 h-4 stroke-[2.5] shrink-0" />
               <span>Tambah Produk</span>
             </button>
 
             <button
               type="button"
               onClick={openCategoryModal}
-              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 bg-amber-500 hover:bg-amber-600 active:scale-[0.99] text-white font-bold text-xs sm:text-sm px-5 py-2 rounded-full transition shadow-2xs cursor-pointer"
+              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 border border-amber-400 hover:bg-amber-100 active:scale-[0.99] text-amber-500 font-bold text-xs sm:text-sm px-3.5 sm:px-5 py-2 rounded-full whitespace-nowrap transition shadow-2xs cursor-pointer"
             >
-              <Plus className="w-4 h-4 stroke-[2.5]" />
+              <Plus className="w-4 h-4 stroke-[2.5] shrink-0" />
               <span>Tambah Kategori</span>
             </button>
           </div>
@@ -781,11 +855,11 @@ export default function AdminKategoriProdukPage() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-3xl max-w-md w-full overflow-hidden shadow-2xl border border-gray-100 relative"
+            className="bg-white rounded-3xl max-w-md w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-gray-100 relative"
           >
             <div className="h-1.5 bg-gradient-to-r from-yellow-400 via-amber-400 to-emerald-400" />
 
-            <div className="p-6 sm:p-7">
+            <div className="p-5 sm:p-7">
               <button
                 type="button"
                 onClick={() => setIsProductModalOpen(false)}
@@ -904,6 +978,24 @@ export default function AdminKategoriProdukPage() {
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block font-semibold text-gray-700 mb-1">
+                      Harga Modal (Rp)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={productForm.harga_modal}
+                      onChange={(e) =>
+                        setProductForm({
+                          ...productForm,
+                          harga_modal: e.target.value,
+                        })
+                      }
+                      placeholder="2800"
+                      className="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 text-gray-900 focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 transition"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-gray-700 mb-1">
                       Harga Jual (Rp)
                     </label>
                     <input
@@ -918,25 +1010,6 @@ export default function AdminKategoriProdukPage() {
                         })
                       }
                       placeholder="3500"
-                      className="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 text-gray-900 focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 transition"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block font-semibold text-gray-700 mb-1">
-                      Harga Modal (Rp)
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      value={productForm.harga_modal}
-                      onChange={(e) =>
-                        setProductForm({
-                          ...productForm,
-                          harga_modal: e.target.value,
-                        })
-                      }
-                      placeholder="2800"
                       className="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 text-gray-900 focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 transition"
                     />
                   </div>
@@ -967,25 +1040,19 @@ export default function AdminKategoriProdukPage() {
       {/* POP-UP 2: Tambah & Kelola Kategori */}
       {isCategoryModalOpen && (
         <div
-          onClick={() => {
-            setIsCategoryModalOpen(false);
-            resetCategoryForm();
-          }}
+          onClick={closeCategoryModal}
           className="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-3xl max-w-md w-full overflow-hidden shadow-2xl border border-gray-100 relative"
+            className="bg-white rounded-3xl max-w-md w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-gray-100 relative"
           >
             <div className="h-1.5 bg-gradient-to-r from-yellow-400 via-amber-400 to-emerald-400" />
 
-            <div className="p-6 sm:p-7">
+            <div className="p-5 sm:p-7">
               <button
                 type="button"
-                onClick={() => {
-                  setIsCategoryModalOpen(false);
-                  resetCategoryForm();
-                }}
+                onClick={closeCategoryModal}
                 aria-label="Tutup"
                 className="absolute top-4 right-4 text-gray-400 hover:text-gray-700 cursor-pointer"
               >
@@ -993,15 +1060,30 @@ export default function AdminKategoriProdukPage() {
               </button>
 
               <h3 className="text-base sm:text-lg font-bold text-gray-900 mb-1">
-                {editingCategory ? "Edit Kategori" : "Tambah Kategori"}
+                Tambah Kategori
               </h3>
               <p className="text-xs text-gray-500 mb-4">
-                {editingCategory
-                  ? "Ubah nama atau foto ikon kategori di beranda"
-                  : "Buat kategori baru beserta foto ikon untuk ditampilkan di beranda"}
+                Buat kategori baru beserta foto ikon untuk ditampilkan di beranda
               </p>
 
-              <form onSubmit={handleSaveCategory} className="space-y-3 mb-5">
+              {errorBanner && (
+                <div className="mb-3 bg-red-50 border border-red-200 text-red-700 rounded-xl px-3 py-2 text-xs flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <AlertCircle className="w-3.5 h-3.5 text-red-500 shrink-0" />
+                    <span>{errorBanner}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setErrorBanner(null)}
+                    className="text-red-400 hover:text-red-700 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+
+              {/* Form Tambah Kategori Baru */}
+              <form onSubmit={handleAddCategory} className="space-y-3 mb-5">
                 <label className="flex items-center gap-3.5 p-3 rounded-xl border border-dashed border-amber-300 bg-amber-50/30 hover:bg-amber-50/60 cursor-pointer transition">
                   <div className="w-14 h-14 rounded-full bg-white border border-gray-200 flex items-center justify-center relative overflow-hidden shrink-0">
                     {categoryImagePreview ? (
@@ -1035,33 +1117,25 @@ export default function AdminKategoriProdukPage() {
                   />
                 </label>
 
-                <div className="flex gap-2">
+                <div className="flex flex-col sm:flex-row gap-2">
                   <input
                     type="text"
                     required
                     value={categoryNameInput}
                     onChange={(e) => setCategoryNameInput(e.target.value)}
                     placeholder="Nama kategori..."
-                    className="flex-1 border border-gray-300 rounded-full px-4 py-2 text-xs sm:text-sm text-gray-900 focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 transition"
+                    className="w-full min-w-0 flex-1 border border-gray-300 rounded-xl px-4 py-2 text-xs sm:text-sm text-gray-900 focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 transition"
                   />
-                  {editingCategory && (
-                    <button
-                      type="button"
-                      onClick={resetCategoryForm}
-                      className="px-3.5 py-2 rounded-full border border-gray-300 text-gray-600 font-semibold text-xs hover:bg-gray-50 transition cursor-pointer shrink-0"
-                    >
-                      Batal
-                    </button>
-                  )}
                   <button
                     type="submit"
-                    className="px-5 py-2 rounded-full bg-yellow-400 hover:bg-yellow-500 text-white font-bold text-xs sm:text-sm transition cursor-pointer shrink-0"
+                    className="w-full sm:w-auto px-5 py-2 rounded-xl bg-yellow-400 hover:bg-yellow-500 text-white font-bold text-xs sm:text-sm transition cursor-pointer shrink-0"
                   >
-                    {editingCategory ? "Simpan" : "Tambah"}
+                    Tambah
                   </button>
                 </div>
               </form>
 
+              {/* Daftar Kategori: Edit Inline (Pensil) & Direct Upload Foto (Kamera) */}
               <div>
                 <p className="text-xs font-bold text-gray-700 mb-2">
                   Daftar Kategori ({categories.length})
@@ -1071,21 +1145,27 @@ export default function AdminKategoriProdukPage() {
                     Belum ada kategori. Tambahkan kategori pertama di atas.
                   </p>
                 ) : (
-                  <div className="max-h-52 overflow-y-auto space-y-2 pr-1">
+                  <div className="max-h-56 overflow-y-auto space-y-2 pr-1">
                     {categories.map((cat) => {
-                      const isBeingEdited = editingCategory?.id === cat.id;
+                      const isInlineEditing = inlineEditingId === cat.id;
+                      const isSavingThisRow = savingInlineId === cat.id;
+                      const isUploadingThisRow = uploadingPhotoId === cat.id;
+
                       return (
                         <div
                           key={cat.id}
-                          className={`flex items-center justify-between px-3 py-2 rounded-xl border text-xs sm:text-sm transition ${
-                            isBeingEdited
+                          className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs sm:text-sm transition ${
+                            isInlineEditing
                               ? "bg-yellow-50 border-yellow-400"
                               : "bg-amber-50/50 border-amber-100"
                           }`}
                         >
-                          <div className="flex items-center gap-2.5 min-w-0">
+                          {/* Avatar Kategori + Nama / Input Inline */}
+                          <div className="flex items-center gap-2.5 min-w-0 flex-1">
                             <div className="w-9 h-9 rounded-full bg-white border border-amber-200/80 flex items-center justify-center relative overflow-hidden shrink-0">
-                              {cat.gambar_url ? (
+                              {isUploadingThisRow ? (
+                                <Loader2 className="w-4 h-4 text-amber-500 animate-spin" />
+                              ) : cat.gambar_url ? (
                                 <Image
                                   src={cat.gambar_url}
                                   alt={cat.nama}
@@ -1097,31 +1177,110 @@ export default function AdminKategoriProdukPage() {
                                 <Tag className="w-3.5 h-3.5 text-amber-400" />
                               )}
                             </div>
-                            <span className="font-semibold text-gray-800 truncate">
-                              {cat.nama}
-                            </span>
+
+                            {isInlineEditing ? (
+                              <input
+                                type="text"
+                                autoFocus
+                                value={inlineEditingName}
+                                disabled={isSavingThisRow}
+                                onChange={(e) =>
+                                  setInlineEditingName(e.target.value)
+                                }
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") {
+                                    e.preventDefault();
+                                    handleSaveInlineEdit(cat.id);
+                                  } else if (e.key === "Escape") {
+                                    cancelInlineEdit();
+                                  }
+                                }}
+                                placeholder="Nama kategori..."
+                                className="w-full min-w-0 flex-1 bg-white border border-yellow-400 rounded-lg px-2.5 py-1 text-xs sm:text-sm font-semibold text-gray-900 focus:outline-none focus:ring-2 focus:ring-yellow-200"
+                              />
+                            ) : (
+                              <span className="font-semibold text-gray-800 truncate">
+                                {cat.nama}
+                              </span>
+                            )}
                           </div>
 
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => startEditCategory(cat)}
-                              aria-label={`Edit kategori ${cat.nama}`}
-                              title="Edit nama / foto kategori"
-                              className="p-1.5 rounded-lg text-amber-600 hover:bg-amber-100 transition cursor-pointer"
-                            >
-                              <Pencil className="w-3.5 h-3.5" />
-                            </button>
+                          {/* Tombol Aksi per Baris */}
+                          <div className="flex items-center gap-1 shrink-0">
+                            {isInlineEditing ? (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={isSavingThisRow}
+                                  onClick={() => handleSaveInlineEdit(cat.id)}
+                                  aria-label={`Simpan nama kategori ${cat.nama}`}
+                                  title="Simpan"
+                                  className="p-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white transition cursor-pointer disabled:opacity-50"
+                                >
+                                  {isSavingThisRow ? (
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  ) : (
+                                    <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                                  )}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isSavingThisRow}
+                                  onClick={cancelInlineEdit}
+                                  aria-label="Batal edit nama"
+                                  title="Batal"
+                                  className="p-1.5 rounded-lg text-gray-500 hover:bg-gray-200/80 transition cursor-pointer disabled:opacity-50"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              </>
+                            ) : (
+                              <>
+                                {/* Pensil: Edit nama langsung di dalam baris */}
+                                <button
+                                  type="button"
+                                  onClick={() => startInlineEdit(cat)}
+                                  aria-label={`Edit nama kategori ${cat.nama}`}
+                                  title="Edit nama kategori"
+                                  className="p-1.5 rounded-lg text-amber-600 hover:bg-amber-100 transition cursor-pointer"
+                                >
+                                  <Pencil className="w-3.5 h-3.5" />
+                                </button>
 
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteCategory(cat.id)}
-                              aria-label={`Hapus kategori ${cat.nama}`}
-                              title="Hapus kategori"
-                              className="p-1.5 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 transition cursor-pointer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                                {/* Kamera: Klik langsung pilih & upload foto */}
+                                <label
+                                  aria-label={`Ubah foto kategori ${cat.nama}`}
+                                  title="Upload foto kategori"
+                                  className={`p-1.5 rounded-lg text-amber-600 hover:bg-amber-100 transition cursor-pointer ${
+                                    isUploadingThisRow
+                                      ? "pointer-events-none opacity-50"
+                                      : ""
+                                  }`}
+                                >
+                                  <Camera className="w-3.5 h-3.5" />
+                                  <input
+                                    type="file"
+                                    accept="image/*"
+                                    disabled={isUploadingThisRow}
+                                    onChange={(e) =>
+                                      handleDirectCategoryPhotoUpload(cat.id, e)
+                                    }
+                                    className="hidden"
+                                  />
+                                </label>
+
+                                {/* Hapus Kategori */}
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteCategory(cat.id)}
+                                  aria-label={`Hapus kategori ${cat.nama}`}
+                                  title="Hapus kategori"
+                                  className="p-1.5 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 transition cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </>
+                            )}
                           </div>
                         </div>
                       );
@@ -1132,10 +1291,7 @@ export default function AdminKategoriProdukPage() {
 
               <button
                 type="button"
-                onClick={() => {
-                  setIsCategoryModalOpen(false);
-                  resetCategoryForm();
-                }}
+                onClick={closeCategoryModal}
                 className="w-full mt-5 py-2.5 rounded-full border border-gray-300 text-gray-700 font-semibold text-xs sm:text-sm hover:bg-gray-50 transition cursor-pointer"
               >
                 Selesai

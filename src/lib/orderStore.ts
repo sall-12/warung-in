@@ -4,14 +4,16 @@ export type AdminOrderStatus =
   | "Dikonfirmasi"
   | "Diproses"
   | "Sedang Diantar"
-  | "Selesai";
+  | "Selesai"
+  | "Gagal";
 
 export type BuyerOrderStatus =
   | "Menunggu Konfirmasi"
   | "Bukti Ditolak"
   | "Sedang Diproses"
   | "Sedang Diantar"
-  | "Selesai";
+  | "Selesai"
+  | "Gagal";
 
 export interface OrderItem {
   nama: string;
@@ -32,6 +34,7 @@ export interface SharedOrder {
   metodePembayaran: "COD" | "QRIS" | "Transfer Bank";
   buktiTransferUrl?: string;
   alasanPenolakan?: string;
+  alasanGagal?: string;
   adminStatus: AdminOrderStatus;
   buyerStatus: BuyerOrderStatus;
 }
@@ -98,6 +101,8 @@ export function mapAdminToBuyerStatus(
       return "Sedang Diantar";
     case "Selesai":
       return "Selesai";
+    case "Gagal":
+      return "Gagal";
   }
 }
 
@@ -210,6 +215,21 @@ export function reuploadOrderProof(orderId: string, newBuktiUrl: string) {
           adminStatus: "Pesanan Masuk" as AdminOrderStatus,
           buyerStatus: "Menunggu Konfirmasi" as BuyerOrderStatus,
           alasanPenolakan: undefined,
+        }
+      : order
+  );
+  saveOrders(updated);
+}
+
+export function markOrderAsFailed(orderId: string, alasan: string) {
+  const current = getStoredOrders();
+  const updated = current.map((order) =>
+    order.id === orderId
+      ? {
+          ...order,
+          adminStatus: "Gagal" as AdminOrderStatus,
+          buyerStatus: "Gagal" as BuyerOrderStatus,
+          alasanGagal: alasan,
         }
       : order
   );

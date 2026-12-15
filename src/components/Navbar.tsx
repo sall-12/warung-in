@@ -12,6 +12,7 @@ import {
   LayoutDashboard,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { useCart } from "@/context/CartContext";
 
 interface StoredCartItem {
   qty?: number;
@@ -20,10 +21,10 @@ interface StoredCartItem {
 export default function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
+  const { isAdmin } = useCart();
 
   const [searchText, setSearchText] = useState("");
   const [cartCount, setCartCount] = useState(0);
-  const [isAdmin, setIsAdmin] = useState(false);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
 
   useEffect(() => {
@@ -40,40 +41,24 @@ export default function Navbar() {
       }
     };
 
-    const checkSessionAndRole = async () => {
+    const checkSession = async () => {
       readCartCount();
-
       const {
         data: { user },
       } = await supabase.auth.getUser();
-
-      if (!isMounted) return;
-
-      if (!user) {
-        setIsLoggedIn(false);
-        setIsAdmin(false);
-        return;
-      }
-
-      setIsLoggedIn(true);
-
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("role")
-        .eq("id", user.id)
-        .single();
-
       if (isMounted) {
-        setIsAdmin(profile?.role === "admin");
+        setIsLoggedIn(Boolean(user));
       }
     };
 
-    checkSessionAndRole();
+    checkSession();
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange(() => {
-      checkSessionAndRole();
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (isMounted) {
+        setIsLoggedIn(Boolean(session?.user));
+      }
     });
 
     window.addEventListener("cartUpdated", readCartCount);
@@ -87,9 +72,9 @@ export default function Navbar() {
     };
   }, []);
 
-  // Sembunyikan Navbar pembeli di halaman admin dan halaman autentikasi
   if (
     pathname.startsWith("/admin") ||
+    pathname.startsWith("/checkout") ||
     pathname === "/login" ||
     pathname === "/register" ||
     pathname === "/lupa-password"
@@ -109,7 +94,7 @@ export default function Navbar() {
 
   return (
     <header className="w-full bg-white border-b border-gray-100 sticky top-0 z-40">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-12 h-16 sm:h-20 flex items-center justify-between gap-3 sm:gap-6">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-12 h-16 sm:h-20 flex items-center justify-between gap-2.5 sm:gap-6">
         {/* Logo Kiri */}
         <Link href="/" className="shrink-0 flex items-center">
           <Image
@@ -117,7 +102,7 @@ export default function Navbar() {
             alt="Logo Warung.in"
             width={135}
             height={38}
-            className="w-[105px] sm:w-[130px] h-auto object-contain"
+            className="w-[96px] sm:w-[130px] h-auto object-contain"
             priority
           />
         </Link>
@@ -125,27 +110,35 @@ export default function Navbar() {
         {/* Search Bar Tengah */}
         <form
           onSubmit={handleSearchSubmit}
-          className="flex-1 max-w-md relative"
+          className="flex-1 max-w-md relative min-w-0"
         >
           <input
             type="text"
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
             placeholder="Cari produk..."
-            className="w-full bg-gray-100/80 focus:bg-white border border-transparent focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 rounded-full py-2 sm:py-2.5 pl-4 sm:pl-5 pr-10 text-xs sm:text-sm text-gray-800 placeholder:text-gray-400 focus:outline-none transition"
+            className="w-full bg-gray-100/80 focus:bg-white border border-transparent focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 rounded-full py-2 sm:py-2.5 pl-3.5 sm:pl-5 pr-9 text-xs sm:text-sm text-gray-800 placeholder:text-gray-400 focus:outline-none transition"
           />
           <button
             type="submit"
             aria-label="Cari produk"
-            className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-amber-600 transition cursor-pointer"
+            className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-amber-600 transition cursor-pointer"
           >
             <Search className="w-4 h-4" />
           </button>
         </form>
 
         {/* Menu Kanan */}
-        <nav className="flex items-center gap-4 sm:gap-7 shrink-0 text-xs sm:text-sm font-medium text-gray-800">
-          {!isAdmin && (
+        <nav className="flex items-center gap-3.5 sm:gap-7 shrink-0 text-xs sm:text-sm font-medium text-gray-800">
+          {isAdmin ? (
+            <Link
+              href="/admin"
+              className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-1.5 sm:py-2 rounded-full bg-yellow-400 hover:bg-yellow-500 text-white font-bold text-xs sm:text-sm shadow-2xs transition"
+            >
+              <LayoutDashboard className="w-4 h-4 shrink-0" />
+              <span>Dashboard</span>
+            </Link>
+          ) : (
             <>
               <Link
                 href="/"
@@ -169,25 +162,15 @@ export default function Navbar() {
                 </div>
                 <span className="hidden sm:inline">Keranjang</span>
               </Link>
-            </>
-          )}
 
-          {isAdmin ? (
-            <Link
-              href="/admin"
-              className="flex items-center gap-1.5 font-bold text-amber-700 hover:text-amber-600 transition"
-            >
-              <LayoutDashboard className="w-4 h-4 sm:w-5 sm:h-5 text-amber-500" />
-              <span className="hidden sm:inline">Dashboard</span>
-            </Link>
-          ) : (
-            <Link
-              href={isLoggedIn ? "/akun" : "/login"}
-              className="flex items-center gap-1.5 hover:text-amber-600 transition"
-            >
-              <User className="w-4 h-4 sm:w-5 sm:h-5 text-gray-700" />
-              <span className="hidden sm:inline">Akun</span>
-            </Link>
+              <Link
+                href={isLoggedIn ? "/akun" : "/login"}
+                className="flex items-center gap-1.5 hover:text-amber-600 transition"
+              >
+                <User className="w-4 h-4 sm:w-5 sm:h-5 text-gray-700" />
+                <span className="hidden sm:inline">Akun</span>
+              </Link>
+            </>
           )}
         </nav>
       </div>

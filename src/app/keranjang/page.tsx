@@ -1,225 +1,339 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
-import Image from "next/image";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Trash2, Plus, Minus, Check, ChevronLeft } from "lucide-react";
+import Image from "next/image";
+import { useRouter } from "next/navigation";
+import {
+  ChevronLeft,
+  Minus,
+  Plus,
+  Trash2,
+  ShoppingCart,
+  ArrowRight,
+  Loader2,
+} from "lucide-react";
 import { supabase } from "@/lib/supabase";
-
-interface CartItem {
-  id: number;
-  nama: string;
-  harga: number;
-  qty: number;
-  gambar: string;
-  selected: boolean;
-}
-
-const INITIAL_CART: CartItem[] = [
-  { id: 1, nama: "Indomie Goreng", harga: 3500, qty: 1, gambar: "", selected: true },
-  { id: 2, nama: "Ayam 500gram", harga: 30000, qty: 1, gambar: "", selected: true },
-];
+import { useCart } from "@/context/CartContext";
 
 export default function KeranjangPage() {
   const router = useRouter();
-  const [items, setItems] = useState<CartItem[]>(INITIAL_CART);
+  const {
+    items,
+    isAdmin,
+    isCartLoaded,
+    toggleSelectAll,
+    toggleSelectItem,
+    updateQty,
+    removeItem,
+    removeSelectedItems,
+  } = useCart();
+
   const [isCheckingAuth, setIsCheckingAuth] = useState(false);
 
-  const formatRupiah = (angka: number) => "Rp " + angka.toLocaleString("id-ID");
+  useEffect(() => {
+    if (isAdmin) {
+      router.replace("/admin");
+    }
+  }, [isAdmin, router]);
 
-  const isAllSelected = items.length > 0 && items.every((item) => item.selected);
+  if (isAdmin) return null;
 
-  const handleSelectAll = () => {
-    const nextState = !isAllSelected;
-    setItems(items.map((item) => ({ ...item, selected: nextState })));
+  const formatRupiah = (angka: number) => "Rp" + angka.toLocaleString("id-ID");
+
+  const resolveImageSrc = (gambar: string) => {
+    if (!gambar) return "";
+    if (gambar.startsWith("http") || gambar.startsWith("/")) return gambar;
+    return `/${gambar}`;
   };
 
-  const handleSelectItem = (id: number) => {
-    setItems(
-      items.map((item) => (item.id === id ? { ...item, selected: !item.selected } : item))
-    );
-  };
-
-  const handleUpdateQty = (id: number, delta: number) => {
-    setItems(
-      items.map((item) =>
-        item.id === id ? { ...item, qty: Math.max(1, item.qty + delta) } : item
-      )
-    );
-  };
-
-  const handleRemoveItem = (id: number) => {
-    setItems(items.filter((item) => item.id !== id));
-  };
+  const isAllSelected =
+    items.length > 0 && items.every((item) => item.selected);
 
   const selectedItems = items.filter((item) => item.selected);
-  const totalHarga = selectedItems.reduce((total, item) => total + item.harga * item.qty, 0);
+  const totalSelectedQty = selectedItems.reduce(
+    (sum, item) => sum + item.qty,
+    0
+  );
+  const totalPrice = selectedItems.reduce(
+    (sum, item) => sum + item.harga * item.qty,
+    0
+  );
 
-  const handleBeli = async () => {
+  const handleProceedCheckout = async () => {
     if (selectedItems.length === 0 || isCheckingAuth) return;
 
     setIsCheckingAuth(true);
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
+    try {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
 
-    if (!session) {
-      router.push("/login?redirect=/checkout");
-      return;
+      if (!user) {
+        router.push("/login?redirect=/checkout");
+        return;
+      }
+
+      router.push("/checkout");
+    } finally {
+      setIsCheckingAuth(false);
     }
-
-    router.push("/checkout");
   };
 
   return (
-    <div className="bg-gray-100 min-h-screen py-6 md:py-10 font-sans">
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 md:px-12">
-        {/* Header: Tombol Kembali & Judul Keranjang Sejajar (Sama dengan Halaman Alamat) */}
-        <div className="relative flex items-center justify-center md:justify-start md:gap-4 mb-5 md:mb-6 min-h-[28px]">
+    <div className="bg-gray-100 min-h-[calc(100vh-64px)] pb-28 font-sans">
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 md:px-10 pt-4 sm:pt-6">
+        {/* Baris 1: Tombol Kembali */}
+        <div className="mb-3.5">
           <Link
             href="/"
-            className="absolute left-0 md:static inline-flex items-center gap-2 text-sm font-medium text-gray-700 hover:text-gray-900 transition cursor-pointer"
+            className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-gray-600 hover:text-amber-600 transition group"
           >
-            <span className="w-7 h-7 rounded-full bg-white border border-gray-200 flex items-center justify-center shadow-2xs">
-              <ChevronLeft className="w-4 h-4 text-gray-700" />
+            <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white border border-gray-200 group-hover:border-yellow-400 group-hover:bg-yellow-50 flex items-center justify-center shadow-2xs transition">
+              <ChevronLeft className="w-4 h-4 text-gray-700 group-hover:text-amber-600" />
             </span>
+            <span>Kembali</span>
           </Link>
-
-          <span className="hidden md:block h-5 w-px bg-gray-300" />
-
-          <h1 className="text-lg md:text-xl font-bold text-gray-900 text-center md:text-left">
-            Keranjang
-          </h1>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-          {/* Kolom Kiri */}
-          <div className="lg:col-span-2 space-y-4">
-            <div className="bg-white rounded-lg p-4 flex items-center gap-3 shadow-xs">
-              <button
-                type="button"
-                onClick={handleSelectAll}
-                aria-label="Pilih Semua"
-                className={`w-5 h-5 rounded-full border flex items-center justify-center transition cursor-pointer ${
-                  isAllSelected
-                    ? "bg-yellow-400 border-yellow-400 text-white"
-                    : "border-gray-300 bg-white hover:border-yellow-400"
-                }`}
+        {/* Baris 2: Judul Halaman & Jumlah Produk */}
+        <div className="flex items-center justify-between gap-3 mb-4 sm:mb-5">
+          <h1 className="text-lg sm:text-xl font-extrabold text-gray-900 tracking-tight">
+            Keranjang Belanja
+          </h1>
+
+          {items.length > 0 && (
+            <span className="px-3 py-1 rounded-full bg-amber-50 border border-amber-200/80 text-amber-700 text-xs font-bold shrink-0">
+              {items.length} Produk
+            </span>
+          )}
+        </div>
+
+        {/* Loading State saat membaca localStorage */}
+        {!isCartLoaded ? (
+          <div className="space-y-3">
+            {[1, 2].map((n) => (
+              <div
+                key={n}
+                className="bg-white rounded-2xl border border-gray-200/80 p-5 animate-pulse flex items-center gap-4"
               >
-                {isAllSelected && <Check className="w-3 h-3 stroke-[3]" />}
-              </button>
-              <span
-                onClick={handleSelectAll}
-                className="text-sm font-medium text-gray-800 cursor-pointer select-none"
-              >
-                Pilih Semua ({items.length})
-              </span>
+                <div className="w-4 h-4 rounded bg-gray-200" />
+                <div className="w-16 h-16 rounded-xl bg-gray-200" />
+                <div className="flex-1 space-y-2">
+                  <div className="h-4 w-44 bg-gray-200 rounded" />
+                  <div className="h-3 w-24 bg-gray-100 rounded" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : items.length === 0 ? (
+          /* Tampilan Jika Keranjang Kosong */
+          <div className="bg-white rounded-3xl border border-gray-200/80 p-10 sm:p-14 text-center flex flex-col items-center shadow-2xs">
+            <div className="w-16 h-16 rounded-full bg-amber-50 text-amber-500 flex items-center justify-center mb-4">
+              <ShoppingCart className="w-8 h-8" />
+            </div>
+            <h2 className="text-base sm:text-lg font-bold text-gray-900 mb-1">
+              Keranjang Belanja Masih Kosong
+            </h2>
+            <p className="text-xs sm:text-sm text-gray-500 max-w-sm mb-6 leading-relaxed">
+              Belum ada produk yang ditambahkan. Yuk pilih kebutuhan harianmu di
+              Warung.in!
+            </p>
+            <Link
+              href="/"
+              className="px-6 py-2.5 rounded-full bg-yellow-400 hover:bg-yellow-500 text-white font-bold text-xs sm:text-sm transition shadow-2xs"
+            >
+              Mulai Belanja
+            </Link>
+          </div>
+        ) : (
+          <div className="space-y-3.5 sm:space-y-4">
+            {/* Bar Pilih Semua & Hapus Terpilih */}
+            <div className="bg-white rounded-2xl border border-gray-200/80 px-4 sm:px-5 py-3.5 shadow-2xs flex items-center justify-between gap-3">
+              <label className="inline-flex items-center gap-3 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={isAllSelected}
+                  onChange={toggleSelectAll}
+                  className="w-4 h-4 rounded border-gray-300 text-yellow-400 focus:ring-yellow-400 cursor-pointer"
+                />
+                <span className="text-xs sm:text-sm font-bold text-gray-800">
+                  Pilih Semua ({items.length})
+                </span>
+              </label>
+
+              {selectedItems.length > 0 && (
+                <button
+                  type="button"
+                  onClick={removeSelectedItems}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-red-500 hover:text-red-600 hover:bg-red-50 px-3 py-1.5 rounded-full transition cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Hapus ({selectedItems.length})</span>
+                </button>
+              )}
             </div>
 
-            {items.length === 0 ? (
-              <div className="bg-white rounded-lg p-12 text-center text-gray-500 text-sm">
-                Keranjang belanja Anda masih kosong.
-              </div>
-            ) : (
-              items.map((item) => (
-                <div
-                  key={item.id}
-                  className="bg-white rounded-lg p-4 flex items-center justify-between gap-4 shadow-xs"
-                >
-                  <div className="flex items-center gap-4">
-                    <button
-                      type="button"
-                      onClick={() => handleSelectItem(item.id)}
-                      aria-label={`Pilih ${item.nama}`}
-                      className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 transition cursor-pointer ${
-                        item.selected
-                          ? "bg-yellow-400 border-yellow-400 text-white"
-                          : "border-gray-300 bg-white hover:border-yellow-400"
-                      }`}
-                    >
-                      {item.selected && <Check className="w-3 h-3 stroke-[3]" />}
-                    </button>
+            {/* Header Tabel Desktop */}
+            <div className="hidden md:grid grid-cols-12 items-center bg-white rounded-2xl border border-gray-200/80 px-5 py-3 text-xs font-bold text-gray-500 shadow-2xs">
+              <div className="col-span-6 pl-7">Produk</div>
+              <div className="col-span-2 text-center">Harga Satuan</div>
+              <div className="col-span-2 text-center">Jumlah</div>
+              <div className="col-span-2 text-right">Subtotal</div>
+            </div>
 
-                    <div className="w-16 h-16 border border-gray-200 rounded-md relative flex items-center justify-center shrink-0 bg-white overflow-hidden">
-                      {item.gambar ? (
-                        <Image
-                          src={item.gambar.startsWith("/") ? item.gambar : `/${item.gambar}`}
-                          alt={item.nama}
-                          fill
-                          className="object-contain p-1"
-                        />
-                      ) : (
-                        <span className="text-[10px] text-gray-300">No Image</span>
-                      )}
-                    </div>
+            {/* Daftar Produk di Keranjang */}
+            <div className="space-y-3">
+              {items.map((item) => {
+                const imgSrc = resolveImageSrc(item.gambar);
+                return (
+                  <div
+                    key={item.id}
+                    className={`bg-white rounded-2xl border p-4 sm:px-5 sm:py-4 shadow-2xs transition grid grid-cols-1 md:grid-cols-12 items-center gap-3 md:gap-2 ${
+                      item.selected
+                        ? "border-yellow-400 bg-amber-50/15"
+                        : "border-gray-200/80"
+                    }`}
+                  >
+                    {/* Checkbox + Gambar + Nama Produk */}
+                    <div className="md:col-span-6 flex items-center gap-3 sm:gap-4">
+                      <input
+                        type="checkbox"
+                        checked={item.selected}
+                        onChange={() => toggleSelectItem(item.id)}
+                        aria-label={`Pilih ${item.nama}`}
+                        className="w-4 h-4 rounded border-gray-300 text-yellow-400 focus:ring-yellow-400 cursor-pointer shrink-0"
+                      />
 
-                    <h2 className="text-sm font-medium text-gray-800 line-clamp-2">
-                      {item.nama}
-                    </h2>
-                  </div>
+                      <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl border border-gray-200 bg-gray-50 flex items-center justify-center relative overflow-hidden shrink-0">
+                        {imgSrc ? (
+                          <Image
+                            src={imgSrc}
+                            alt={item.nama}
+                            fill
+                            unoptimized
+                            className="object-contain p-1.5"
+                          />
+                        ) : (
+                          <span className="text-[10px] text-gray-300">
+                            No Image
+                          </span>
+                        )}
+                      </div>
 
-                  <div className="flex flex-col items-end gap-3 shrink-0">
-                    <p className="text-sm font-bold text-gray-900">
-                      {formatRupiah(item.harga)}
-                    </p>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs sm:text-sm font-bold text-gray-900 line-clamp-2">
+                          {item.nama}
+                        </p>
+                        <p className="md:hidden text-xs font-semibold text-amber-600 mt-1">
+                          {formatRupiah(item.harga)}
+                        </p>
+                      </div>
 
-                    <div className="flex items-center gap-3">
+                      {/* Tombol Hapus Mobile */}
                       <button
                         type="button"
-                        onClick={() => handleRemoveItem(item.id)}
+                        onClick={() => removeItem(item.id)}
                         aria-label={`Hapus ${item.nama}`}
-                        className="text-red-500 hover:text-red-600 transition cursor-pointer p-1"
+                        className="md:hidden p-2 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 transition cursor-pointer shrink-0"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
+                    </div>
 
-                      <div className="flex items-center border border-gray-200 rounded-full px-2.5 py-1 gap-3 text-xs font-medium text-gray-700">
+                    {/* Harga Satuan Desktop */}
+                    <div className="hidden md:block md:col-span-2 text-center text-sm font-medium text-gray-700">
+                      {formatRupiah(item.harga)}
+                    </div>
+
+                    {/* Kontrol Kuantitas (- / +) */}
+                    <div className="md:col-span-2 flex items-center justify-between md:justify-center pl-7 md:pl-0">
+                      <span className="md:hidden text-xs text-gray-400">
+                        Jumlah:
+                      </span>
+                      <div className="inline-flex items-center border border-gray-300 rounded-full bg-white overflow-hidden">
                         <button
                           type="button"
-                          onClick={() => handleUpdateQty(item.id, -1)}
+                          onClick={() => updateQty(item.id, -1)}
                           disabled={item.qty <= 1}
                           aria-label="Kurangi jumlah"
-                          className="hover:text-yellow-500 disabled:text-gray-300 cursor-pointer"
+                          className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center text-gray-600 hover:bg-gray-100 disabled:opacity-35 transition cursor-pointer"
                         >
-                          <Minus className="w-3 h-3" />
+                          <Minus className="w-3.5 h-3.5" />
                         </button>
-                        <span className="min-w-[12px] text-center">{item.qty}</span>
+                        <span className="w-8 sm:w-10 text-center text-xs sm:text-sm font-bold text-gray-900">
+                          {item.qty}
+                        </span>
                         <button
                           type="button"
-                          onClick={() => handleUpdateQty(item.id, 1)}
+                          onClick={() => updateQty(item.id, 1)}
                           aria-label="Tambah jumlah"
-                          className="hover:text-yellow-500 cursor-pointer"
+                          className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center text-gray-600 hover:bg-gray-100 transition cursor-pointer"
                         >
-                          <Plus className="w-3 h-3" />
+                          <Plus className="w-3.5 h-3.5" />
                         </button>
                       </div>
                     </div>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
 
-          {/* Kolom Kanan */}
-          <div className="bg-white rounded-xl p-6 shadow-xs sticky top-8">
-            <h2 className="text-base font-bold text-gray-900 mb-4">Ringkasan Belanja</h2>
-            <div className="flex items-center justify-between text-sm text-gray-600 mb-6">
-              <span>Total</span>
-              <span className="font-bold text-gray-900">{formatRupiah(totalHarga)}</span>
+                    {/* Subtotal + Tombol Hapus Desktop */}
+                    <div className="md:col-span-2 flex items-center justify-between md:justify-end gap-3 pl-7 md:pl-0 pt-2 md:pt-0 border-t md:border-t-0 border-gray-100">
+                      <span className="md:hidden text-xs text-gray-400">
+                        Subtotal:
+                      </span>
+                      <span className="text-xs sm:text-sm font-extrabold text-gray-900">
+                        {formatRupiah(item.harga * item.qty)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => removeItem(item.id)}
+                        aria-label={`Hapus ${item.nama}`}
+                        className="hidden md:flex p-1.5 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 transition cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </main>
+
+      {/* Sticky Bottom Bar Checkout */}
+      {isCartLoaded && items.length > 0 && (
+        <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 z-40 shadow-[0_-4px_14px_rgba(0,0,0,0.06)]">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 md:px-10 py-3.5 sm:py-4 flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-[11px] sm:text-xs text-gray-500 truncate">
+                Total ({totalSelectedQty} produk terpilih)
+              </p>
+              <p className="text-base sm:text-xl font-extrabold text-amber-600 leading-tight mt-0.5">
+                {formatRupiah(totalPrice)}
+              </p>
             </div>
 
             <button
               type="button"
-              onClick={handleBeli}
+              onClick={handleProceedCheckout}
               disabled={selectedItems.length === 0 || isCheckingAuth}
-              className="w-full bg-yellow-400 hover:bg-yellow-500 disabled:bg-gray-300 text-white font-bold text-sm py-2.5 rounded-full transition shadow-xs cursor-pointer"
+              className="inline-flex items-center justify-center gap-2 bg-yellow-400 hover:bg-yellow-500 disabled:bg-gray-300 disabled:cursor-not-allowed text-white font-bold text-xs sm:text-sm px-6 sm:px-8 py-3 rounded-full transition shadow-2xs cursor-pointer shrink-0"
             >
-              Beli {selectedItems.length > 0 ? `(${selectedItems.length})` : ""}
+              {isCheckingAuth ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Memeriksa...</span>
+                </>
+              ) : (
+                <>
+                  <span>Checkout ({selectedItems.length})</span>
+                  <ArrowRight className="w-4 h-4" />
+                </>
+              )}
             </button>
           </div>
         </div>
-      </main>
+      )}
     </div>
   );
 }

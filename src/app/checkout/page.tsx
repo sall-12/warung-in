@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import {
   ChevronLeft,
   Plus,
@@ -13,8 +14,16 @@ import {
   Home,
   ClipboardList,
   MapPin,
+  Pencil,
+  ImagePlus,
+  Receipt,
+  Trash2,
+  ShoppingBag,
 } from "lucide-react";
 import LoadingPopup from "@/components/LoadingPopup";
+import { supabase } from "@/lib/supabase";
+import { addOrder, getStoredOrders } from "@/lib/orderStore";
+import { useCart } from "@/context/CartContext";
 
 interface AddressItem {
   id: number;
@@ -44,12 +53,18 @@ const INITIAL_ADDRESSES: AddressItem[] = [
 ];
 
 export default function CheckoutPage() {
+  const router = useRouter();
+  const { items, isAdmin, isCartLoaded, removeSelectedItems } = useCart();
+
+  const [isAuthChecked, setIsAuthChecked] = useState(false);
+
   const [addresses, setAddresses] = useState<AddressItem[]>(INITIAL_ADDRESSES);
   const [selectedAddressId, setSelectedAddressId] = useState<number>(
     INITIAL_ADDRESSES[0].id
   );
   const [isSelectAddressOpen, setIsSelectAddressOpen] = useState(false);
   const [isAddAddressOpen, setIsAddAddressOpen] = useState(false);
+  const [isEditAddressOpen, setIsEditAddressOpen] = useState(false);
 
   const [newAddress, setNewAddress] = useState({
     nama: "",
@@ -58,27 +73,84 @@ export default function CheckoutPage() {
     wilayah: "",
   });
 
-  const [paymentMethod, setPaymentMethod] = useState("Transfer Bank");
-  const [shippingOption, setShippingOption] = useState("Diantar");
+  const [editAddressForm, setEditAddressForm] = useState<AddressItem>({
+    id: 0,
+    nama: "",
+    noHp: "",
+    alamatLengkap: "",
+    wilayah: "",
+  });
+
+  const [paymentMethod, setPaymentMethod] = useState<
+    "COD" | "QRIS" | "Transfer Bank"
+  >("Transfer Bank");
+  const [shippingOption, setShippingOption] = useState<"Diantar" | "Diambil">(
+    "Diantar"
+  );
   const [buktiTransfer, setBuktiTransfer] = useState<File | null>(null);
+  const [buktiPreview, setBuktiPreview] = useState<string | null>(null);
   const [isQrisOpen, setIsQrisOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isOrderSuccessOpen, setIsOrderSuccessOpen] = useState(false);
+  const [createdOrderId, setCreatedOrderId] = useState("OrderID #1");
+  const [finalPaidTotal, setFinalPaidTotal] = useState(0);
+
+  // Wajib login untuk membuka halaman checkout
+  useEffect(() => {
+    let isMounted = true;
+
+    const verifyAuth = async () => {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      if (!isMounted) return;
+
+      if (!user) {
+        router.replace("/login");
+        return;
+      }
+
+      setIsAuthChecked(true);
+    };
+
+    verifyAuth();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [router]);
+
+  // Alihkan akun admin ke dashboard jika membuka /checkout
+  useEffect(() => {
+    if (isAdmin) {
+      router.replace("/admin");
+    }
+  }, [isAdmin, router]);
+
+  // Tahan tampilan sebelum pengecekan login selesai
+  if (!isAuthChecked || isAdmin) {
+    return null;
+  }
 
   const selectedAddress =
     addresses.find((item) => item.id === selectedAddressId) || addresses[0];
 
-  const product = {
-    orderId: "OrderID #1",
-    nama: "Indomie goreng",
-    hargaSatuan: 3000,
-    qty: 3,
-    subtotal: 9000,
-    gambar: "",
-  };
+  // Ambil produk yang dicentang di keranjang
+  const checkoutItems = items.filter((item) => item.selected);
+  const totalSubtotal = checkoutItems.reduce(
+    (sum, item) => sum + item.harga * item.qty,
+    0
+  );
 
   const formatRupiah = (angka: number) => "Rp" + angka.toLocaleString("id-ID");
+
+  const resolveImageSrc = (gambar: string) => {
+    if (!gambar) return "";
+    if (gambar.startsWith("http") || gambar.startsWith("/")) return gambar;
+    return `/${gambar}`;
+  };
 
   const openAddAddressModal = () => {
     setNewAddress({
@@ -91,21 +163,61 @@ export default function CheckoutPage() {
     setIsAddAddressOpen(true);
   };
 
+  const openEditAddressModal = (address: AddressItem) => {
+    setEditAddressForm({ ...address });
+    setIsSelectAddressOpen(false);
+    setIsEditAddressOpen(true);
+  };
+
   const handleSaveNewAddress = (e: React.FormEvent) => {
     e.preventDefault();
     const created: AddressItem = {
       id: Date.now(),
-      ...newAddress,
+      nama: newAddress.nama.trim(),
+      noHp: newAddress.noHp.trim(),
+      alamatLengkap: newAddress.alamatLengkap.trim(),
+      wilayah: newAddress.wilayah.trim(),
     };
     setAddresses((prev) => [...prev, created]);
     setSelectedAddressId(created.id);
     setIsAddAddressOpen(false);
   };
 
+  const handleSaveEditedAddress = (e: React.FormEvent) => {
+    e.preventDefault();
+    const updatedItem: AddressItem = {
+      id: editAddressForm.id,
+      nama: editAddressForm.nama.trim(),
+      noHp: editAddressForm.noHp.trim(),
+      alamatLengkap: editAddressForm.alamatLengkap.trim(),
+      wilayah: editAddressForm.wilayah.trim(),
+    };
+
+    setAddresses((prev) =>
+      prev.map((item) => (item.id === updatedItem.id ? updatedItem : item))
+    );
+    setSelectedAddressId(updatedItem.id);
+    setIsEditAddressOpen(false);
+  };
+
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files[0]) {
-      setBuktiTransfer(e.target.files[0]);
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (buktiPreview) {
+      URL.revokeObjectURL(buktiPreview);
     }
+    setBuktiTransfer(file);
+    setBuktiPreview(URL.createObjectURL(file));
+    e.target.value = "";
+  };
+
+  const handleRemoveBukti = () => {
+    if (buktiPreview) {
+      URL.revokeObjectURL(buktiPreview);
+    }
+    setBuktiTransfer(null);
+    setBuktiPreview(null);
   };
 
   const handleCopyRekening = () => {
@@ -115,12 +227,119 @@ export default function CheckoutPage() {
   };
 
   const handleCreateOrder = async () => {
-    if (isSubmitting) return;
+    if (isSubmitting || checkoutItems.length === 0) return;
     setIsSubmitting(true);
-    await new Promise((resolve) => setTimeout(resolve, 1200));
-    setIsSubmitting(false);
-    setIsOrderSuccessOpen(true);
+
+    try {
+      let buktiUrl: string | undefined = undefined;
+
+      if (paymentMethod !== "COD") {
+        if (buktiTransfer) {
+          const ext = buktiTransfer.name.split(".").pop() || "jpg";
+          const filePath = `bukti-tf/checkout-${Date.now()}.${ext}`;
+          const { error: uploadErr } = await supabase.storage
+            .from("produk")
+            .upload(filePath, buktiTransfer, { upsert: true });
+
+          if (!uploadErr) {
+            const { data } = supabase.storage
+              .from("produk")
+              .getPublicUrl(filePath);
+            buktiUrl = data.publicUrl;
+          } else {
+            buktiUrl = URL.createObjectURL(buktiTransfer);
+          }
+        } else {
+          buktiUrl = "/qris.png";
+        }
+      }
+
+      const existingOrders = getStoredOrders();
+      const nextOrderId = `OrderID #${existingOrders.length + 1}`;
+      const now = new Date();
+      const tanggalFormatted = now.toLocaleDateString("id-ID", {
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      });
+      const waktuFormatted = `${String(now.getHours()).padStart(
+        2,
+        "0"
+      )}.${String(now.getMinutes()).padStart(2, "0")} WIB`;
+
+      const fullAlamat = selectedAddress
+        ? `${selectedAddress.alamatLengkap}${
+            selectedAddress.wilayah ? `, ${selectedAddress.wilayah}` : ""
+          }`
+        : "-";
+
+      const snapshotTotal = totalSubtotal;
+
+      addOrder({
+        id: nextOrderId,
+        customerName: selectedAddress?.nama || "Pelanggan Warung.in",
+        customerPhone: selectedAddress?.noHp || "-",
+        alamat: fullAlamat,
+        tanggal: tanggalFormatted,
+        waktu: waktuFormatted,
+        items: checkoutItems.map((item) => ({
+          nama: item.nama,
+          qty: item.qty,
+          harga: item.harga,
+        })),
+        subtotal: snapshotTotal,
+        opsiPengiriman: shippingOption,
+        metodePembayaran: paymentMethod,
+        buktiTransferUrl: buktiUrl,
+        adminStatus: "Pesanan Masuk",
+        buyerStatus: "Menunggu Konfirmasi",
+      });
+
+      // Hapus item yang baru saja di-checkout dari keranjang
+      removeSelectedItems();
+
+      setFinalPaidTotal(snapshotTotal);
+      setCreatedOrderId(nextOrderId);
+      setIsOrderSuccessOpen(true);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
+
+  // Tampilan jika belum ada produk yang dipilih dari keranjang
+  if (isCartLoaded && checkoutItems.length === 0 && !isOrderSuccessOpen) {
+    return (
+      <div className="bg-gray-100 min-h-screen flex flex-col items-center justify-center p-4 font-sans">
+        <div className="bg-white rounded-3xl border border-gray-200/80 p-8 max-w-md w-full text-center shadow-sm">
+          <div className="w-14 h-14 rounded-full bg-amber-50 text-amber-500 flex items-center justify-center mx-auto mb-3">
+            <ShoppingBag className="w-7 h-7" />
+          </div>
+          <h2 className="text-base sm:text-lg font-bold text-gray-900 mb-1">
+            Belum Ada Produk Dipilih
+          </h2>
+          <p className="text-xs sm:text-sm text-gray-500 mb-6 leading-relaxed">
+            Silakan pilih produk di keranjang belanja terlebih dahulu sebelum
+            melanjutkan ke checkout.
+          </p>
+          <div className="flex flex-col sm:flex-row gap-2.5">
+            <Link
+              href="/keranjang"
+              className="flex-1 py-2.5 px-4 rounded-full bg-yellow-400 hover:bg-yellow-500 text-white font-bold text-xs sm:text-sm transition"
+            >
+              Ke Keranjang
+            </Link>
+            <Link
+              href="/"
+              className="flex-1 py-2.5 px-4 rounded-full border border-gray-300 hover:bg-gray-50 text-gray-700 font-semibold text-xs sm:text-sm transition"
+            >
+              Belanja Dulu
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="bg-gray-100 min-h-screen pb-24 font-sans">
@@ -144,8 +363,9 @@ export default function CheckoutPage() {
         <div className="flex items-center justify-between">
           <Link
             href="/keranjang"
-            className="flex items-center gap-1.5 text-gray-600 hover:text-gray-900 font-medium transition cursor-pointer text-sm md:text-base"
-          ><span className="w-7 h-7 rounded-full bg-white border border-gray-200 group-hover:border-yellow-400 group-hover:bg-yellow-50 flex items-center justify-center shadow-2xs transition">
+            className="flex items-center gap-1.5 text-gray-600 hover:text-gray-900 font-medium transition cursor-pointer text-sm md:text-base group"
+          >
+            <span className="w-7 h-7 rounded-full bg-white border border-gray-200 group-hover:border-yellow-400 group-hover:bg-yellow-50 flex items-center justify-center shadow-2xs transition">
               <ChevronLeft className="w-4 h-4 text-gray-700 group-hover:text-amber-600" />
             </span>
             Kembali
@@ -180,14 +400,31 @@ export default function CheckoutPage() {
                 </p>
                 <p className="text-xs md:text-sm text-gray-600 mt-1 max-w-2xl leading-relaxed">
                   {selectedAddress.alamatLengkap}
-                  <br />
-                  <span className="uppercase">{selectedAddress.wilayah}</span>
+                  {selectedAddress.wilayah && (
+                    <>
+                      <br />
+                      <span className="uppercase">
+                        {selectedAddress.wilayah}
+                      </span>
+                    </>
+                  )}
                 </p>
               </>
             )}
           </div>
 
-          <div className="sm:text-right shrink-0 self-end sm:self-start">
+          <div className="flex items-center gap-2 shrink-0 self-end sm:self-start">
+            {selectedAddress && (
+              <button
+                type="button"
+                onClick={() => openEditAddressModal(selectedAddress)}
+                className="inline-flex items-center gap-1 text-xs md:text-sm font-bold text-gray-700 hover:text-amber-700 bg-gray-100 hover:bg-yellow-50 border border-gray-200 hover:border-yellow-300 px-3.5 py-1.5 rounded-full transition cursor-pointer"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                <span>Ubah</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => setIsSelectAddressOpen(true)}
@@ -198,76 +435,91 @@ export default function CheckoutPage() {
           </div>
         </div>
 
-        {/* 2. Kartu Pesanan & Pembayaran */}
+        {/* 2. Kartu Produk Dipesan, Metode Pembayaran, Upload Bukti Transfer & Opsi Pengiriman */}
         <div className="bg-white rounded-lg p-4 md:p-6 shadow-sm">
           <div className="hidden md:grid grid-cols-12 gap-4 border-b border-gray-100 pb-4 mb-4 text-sm font-bold text-gray-800">
-            <div className="col-span-6">Produk Dipesan</div>
+            <div className="col-span-6">
+              Produk Dipesan ({checkoutItems.length} item)
+            </div>
             <div className="col-span-2 text-center">Harga Satuan</div>
             <div className="col-span-2 text-center">Jumlah</div>
             <div className="col-span-2 text-right">Subtotal</div>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center border-b border-gray-200 pb-4 md:pb-6 mb-4 md:mb-6">
-            <div className="col-span-1 md:col-span-6 flex items-center gap-3 md:gap-4">
-              <div className="w-14 h-14 md:w-16 md:h-16 border border-gray-200 rounded flex items-center justify-center bg-gray-50 shrink-0 relative">
-                {product.gambar ? (
-                  <Image
-                    src={
-                      product.gambar.startsWith("/")
-                        ? product.gambar
-                        : `/${product.gambar}`
-                    }
-                    alt={product.nama}
-                    fill
-                    className="object-contain p-2"
-                  />
-                ) : (
-                  <span className="text-[10px] text-gray-300">No Image</span>
-                )}
-              </div>
-              <div>
-                <p className="text-[10px] md:text-xs text-gray-500 mb-0.5">
-                  {product.orderId}
-                </p>
-                <p className="text-xs md:text-sm font-medium text-gray-800 line-clamp-2">
-                  {product.nama}
-                </p>
-              </div>
-            </div>
 
-            <div className="col-span-1 md:col-span-2 flex justify-between md:block md:text-center text-xs md:text-sm">
-              <span className="md:hidden text-gray-500">Harga:</span>
-              <span className="font-medium text-gray-800">
-                {formatRupiah(product.hargaSatuan)}
-              </span>
-            </div>
+          {/* Daftar Produk dari Keranjang */}
+          <div className="divide-y divide-gray-100 border-b border-gray-200 pb-4 md:pb-6 mb-4 md:mb-6">
+            {checkoutItems.map((item) => {
+              const imgSrc = resolveImageSrc(item.gambar);
+              return (
+                <div
+                  key={item.id}
+                  className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center py-3 first:pt-0 last:pb-0"
+                >
+                  <div className="col-span-1 md:col-span-6 flex items-center gap-3 md:gap-4">
+                    <div className="w-14 h-14 md:w-16 md:h-16 border border-gray-200 rounded flex items-center justify-center bg-gray-50 shrink-0 relative overflow-hidden">
+                      {imgSrc ? (
+                        <Image
+                          src={imgSrc}
+                          alt={item.nama}
+                          fill
+                          unoptimized
+                          className="object-contain p-2"
+                        />
+                      ) : (
+                        <span className="text-[10px] text-gray-300">
+                          No Image
+                        </span>
+                      )}
+                    </div>
+                    <div>
+                      <p className="text-xs md:text-sm font-semibold text-gray-800 line-clamp-2">
+                        {item.nama}
+                      </p>
+                    </div>
+                  </div>
 
-            <div className="col-span-1 md:col-span-2 flex justify-between md:block md:text-center text-xs md:text-sm">
-              <span className="md:hidden text-gray-500">Jumlah:</span>
-              <span className="font-medium text-gray-800">{product.qty}</span>
-            </div>
+                  <div className="col-span-1 md:col-span-2 flex justify-between md:block md:text-center text-xs md:text-sm">
+                    <span className="md:hidden text-gray-500">Harga:</span>
+                    <span className="font-medium text-gray-800">
+                      {formatRupiah(item.harga)}
+                    </span>
+                  </div>
 
-            <div className="col-span-1 md:col-span-2 flex justify-between md:block md:text-right text-xs md:text-sm">
-              <span className="md:hidden text-gray-500">Subtotal:</span>
-              <span className="font-bold text-gray-900">
-                {formatRupiah(product.subtotal)}
-              </span>
-            </div>
+                  <div className="col-span-1 md:col-span-2 flex justify-between md:block md:text-center text-xs md:text-sm">
+                    <span className="md:hidden text-gray-500">Jumlah:</span>
+                    <span className="font-medium text-gray-800">
+                      {item.qty}
+                    </span>
+                  </div>
+
+                  <div className="col-span-1 md:col-span-2 flex justify-between md:block md:text-right text-xs md:text-sm">
+                    <span className="md:hidden text-gray-500">Subtotal:</span>
+                    <span className="font-bold text-gray-900">
+                      {formatRupiah(item.harga * item.qty)}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
           </div>
 
           <div className="space-y-5 md:space-y-6">
+            {/* Metode Pembayaran */}
             <div>
               <h3 className="text-sm md:text-base font-bold text-gray-800 mb-2 md:mb-3">
                 Metode Pembayaran
               </h3>
 
               <div className="grid grid-cols-2 md:grid-cols-3 gap-2 md:gap-3 mb-4">
-                {["COD", "QRIS", "Transfer Bank"].map((method) => (
+                {(["COD", "QRIS", "Transfer Bank"] as const).map((method) => (
                   <button
                     key={method}
                     type="button"
                     onClick={() => {
                       setPaymentMethod(method);
-                      setBuktiTransfer(null);
+                      if (method === "COD") {
+                        handleRemoveBukti();
+                      }
                     }}
                     className={`py-2 px-1 border rounded text-xs md:text-sm font-semibold transition cursor-pointer text-center ${
                       paymentMethod === method
@@ -280,7 +532,7 @@ export default function CheckoutPage() {
                 ))}
               </div>
 
-              {/* QRIS */}
+              {/* Info QRIS */}
               {paymentMethod === "QRIS" && (
                 <div className="p-3 md:p-4 border border-gray-200 rounded-lg bg-gray-50 flex flex-col items-center">
                   <p className="text-xs md:text-sm font-bold text-gray-800 mb-2">
@@ -305,43 +557,24 @@ export default function CheckoutPage() {
                     </span>
                   </button>
 
-                  <p className="text-[11px] text-yellow-700 font-medium mb-2">
+                  <p className="text-[11px] text-yellow-700 font-medium mb-1">
                     Klik gambar QRIS untuk memperbesar
                   </p>
 
-                  <p className="text-[10px] md:text-xs text-gray-500 text-center max-w-sm leading-relaxed mb-4">
+                  <p className="text-[10px] md:text-xs text-gray-500 text-center max-w-sm leading-relaxed">
                     Gunakan aplikasi m-Banking atau e-Wallet (Gopay, OVO, Dana,
                     dll) untuk memindai kode QR.
                   </p>
-
-                  <div className="w-full sm:w-auto flex flex-col items-center">
-                    <label className="w-full sm:w-auto text-center bg-white border border-gray-300 rounded px-5 py-2.5 text-xs md:text-sm text-gray-700 hover:bg-gray-100 transition cursor-pointer font-semibold shadow-sm">
-                      {buktiTransfer
-                        ? "Ganti Bukti Transfer"
-                        : "Upload Bukti Transfer"}
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={handleFileChange}
-                        className="hidden"
-                      />
-                    </label>
-                    {buktiTransfer && (
-                      <p className="text-[11px] text-green-600 font-medium mt-2">
-                        File terpilih: {buktiTransfer.name}
-                      </p>
-                    )}
-                  </div>
                 </div>
               )}
 
-              {/* Transfer Bank + Tombol Salin Rekening */}
+              {/* Info Transfer Bank + Tombol Salin Rekening */}
               {paymentMethod === "Transfer Bank" && (
                 <div className="p-3 md:p-4 border border-gray-200 rounded-lg bg-gray-50">
                   <p className="text-xs md:text-sm font-bold text-gray-800 mb-2">
                     Transfer ke Rekening Berikut:
                   </p>
-                  <div className="bg-white border border-gray-200 rounded-md p-3 md:p-4 mb-3 shadow-sm w-full md:min-w-[340px] md:w-fit">
+                  <div className="bg-white border border-gray-200 rounded-md p-3 md:p-4 mb-2.5 shadow-sm w-full md:min-w-[340px] md:w-fit">
                     <p className="text-[10px] md:text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">
                       Bank BCA
                     </p>
@@ -352,6 +585,7 @@ export default function CheckoutPage() {
                       <button
                         type="button"
                         onClick={handleCopyRekening}
+                        aria-label="Salin nomor rekening"
                         className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold border transition cursor-pointer shrink-0 ${
                           copied
                             ? "bg-green-50 border-green-300 text-green-700"
@@ -359,13 +593,9 @@ export default function CheckoutPage() {
                         }`}
                       >
                         {copied ? (
-                          <>
-                            <Check className="w-3.5 h-3.5" />
-                          </>
+                          <Check className="w-3.5 h-3.5" />
                         ) : (
-                          <>
-                            <Copy className="w-3.5 h-3.5" />                          
-                          </>
+                          <Copy className="w-3.5 h-3.5" />
                         )}
                       </button>
                     </div>
@@ -373,28 +603,9 @@ export default function CheckoutPage() {
                       a.n. Warung In Sejahtera
                     </p>
                   </div>
-                  <p className="text-[10px] md:text-xs text-gray-500 mb-3 leading-relaxed">
-                    Pastikan nominal transfer sesuai dengan total tagihan
+                  <p className="text-[10px] md:text-xs text-gray-500 leading-relaxed">
+                    Pastikan nominal transfer sesuai dengan total tagihan.
                   </p>
-
-                  <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                    <label className="w-full sm:w-auto text-center bg-white border border-gray-300 rounded px-4 py-2.5 text-xs md:text-sm text-gray-700 hover:bg-gray-100 transition cursor-pointer font-semibold shadow-sm">
-                      {buktiTransfer
-                        ? "Ganti Bukti Transfer"
-                        : "Upload Bukti Transfer"}
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={handleFileChange}
-                        className="hidden"
-                      />
-                    </label>
-                    {buktiTransfer && (
-                      <p className="text-[11px] text-green-600 font-medium">
-                        File terpilih: {buktiTransfer.name}
-                      </p>
-                    )}
-                  </div>
                 </div>
               )}
 
@@ -410,12 +621,109 @@ export default function CheckoutPage() {
               )}
             </div>
 
-            <div className="pt-2 border-t border-gray-100">
+            {/* Upload Bukti Transfer (Di bawah Metode Pembayaran & Di atas Opsi Pengiriman) */}
+            {paymentMethod !== "COD" && (
+              <div className="pt-4 border-t border-gray-100">
+                <div className="flex items-center justify-between gap-2 mb-3">
+                  <div className="flex items-center gap-2">
+                    <Receipt className="w-4 h-4 text-amber-500 shrink-0" />
+                    <div>
+                      <h3 className="text-sm md:text-base font-bold text-gray-800">
+                        Upload Bukti Transfer
+                      </h3>
+                      <p className="text-[11px] md:text-xs text-gray-500">
+                        Unggah foto atau tangkapan layar bukti pembayaran{" "}
+                        <span className="font-semibold text-gray-700">
+                          {paymentMethod}
+                        </span>
+                      </p>
+                    </div>
+                  </div>
+
+                  <span className="px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-700 text-[10px] md:text-xs font-bold shrink-0">
+                    {paymentMethod}
+                  </span>
+                </div>
+
+                {!buktiTransfer ? (
+                  <label className="flex flex-col items-center justify-center gap-2 p-4 md:p-5 rounded-xl border-2 border-dashed border-amber-300 bg-amber-50/30 hover:bg-amber-50/70 transition cursor-pointer text-center">
+                    <div className="w-10 h-10 rounded-full bg-white border border-amber-200 flex items-center justify-center text-amber-500 shadow-2xs">
+                      <ImagePlus className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <p className="text-xs md:text-sm font-bold text-amber-700">
+                        Pilih Foto Bukti Transfer
+                      </p>
+                      <p className="text-[11px] text-gray-400 mt-0.5">
+                        Format PNG, JPG, atau WEBP
+                      </p>
+                    </div>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleFileChange}
+                      className="hidden"
+                    />
+                  </label>
+                ) : (
+                  <div className="rounded-xl border border-gray-200 bg-gray-50/70 p-3.5 md:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      {buktiPreview && (
+                        <div className="relative w-16 h-16 md:w-20 md:h-20 rounded-lg bg-white border border-gray-200 overflow-hidden shrink-0">
+                          <Image
+                            src={buktiPreview}
+                            alt="Pratinjau Bukti Transfer"
+                            fill
+                            unoptimized
+                            className="object-contain p-1"
+                          />
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <span className="inline-block px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold mb-1">
+                          Bukti Siap Dikirim
+                        </span>
+                        <p className="text-xs md:text-sm font-semibold text-gray-800 truncate">
+                          {buktiTransfer.name}
+                        </p>
+                        <p className="text-[11px] text-gray-400 mt-0.5">
+                          {(buktiTransfer.size / 1024).toFixed(0)} KB
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                      <label className="px-3.5 py-2 rounded-full bg-white border border-gray-300 hover:border-yellow-400 hover:bg-yellow-50 text-gray-700 font-semibold text-xs transition cursor-pointer">
+                        Ganti Foto
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={handleFileChange}
+                          className="hidden"
+                        />
+                      </label>
+
+                      <button
+                        type="button"
+                        onClick={handleRemoveBukti}
+                        aria-label="Hapus bukti transfer"
+                        className="p-2 rounded-full border border-red-200 bg-red-50 hover:bg-red-500 text-red-500 hover:text-white transition cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Opsi Pengiriman */}
+            <div className="pt-4 border-t border-gray-100">
               <h3 className="text-sm md:text-base font-bold text-gray-800 mb-2">
                 Opsi Pengiriman
               </h3>
               <div className="flex items-center gap-4 md:gap-6 mt-1">
-                {["Diantar", "Diambil"].map((opsi) => (
+                {(["Diantar", "Diambil"] as const).map((opsi) => (
                   <label
                     key={opsi}
                     className="flex items-center gap-2 cursor-pointer text-xs md:text-sm text-gray-700"
@@ -425,7 +733,7 @@ export default function CheckoutPage() {
                       name="shippingOption"
                       value={opsi}
                       checked={shippingOption === opsi}
-                      onChange={(e) => setShippingOption(e.target.value)}
+                      onChange={() => setShippingOption(opsi)}
                       className="w-3.5 h-3.5 md:w-4 md:h-4 text-yellow-400 focus:ring-yellow-400 border-gray-300"
                     />
                     {opsi}
@@ -440,12 +748,12 @@ export default function CheckoutPage() {
       {/* Sticky Bottom Bar */}
       <div className="fixed bottom-0 left-0 right-0 bg-yellow-400 z-40 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.1)]">
         <div className="max-w-7xl mx-auto flex items-center justify-between h-[72px]">
-          <div className="flex flex-col text-white justify-center pl-16 md:pl-12">
+          <div className="flex flex-col text-white justify-center pl-6 sm:pl-16 md:pl-12">
             <span className="text-[11px] md:text-sm font-medium opacity-90 leading-tight">
               Total Pembayaran
             </span>
             <span className="text-lg md:text-xl font-bold leading-tight mt-0.5">
-              {formatRupiah(product.subtotal)}
+              {formatRupiah(totalSubtotal)}
             </span>
           </div>
 
@@ -453,7 +761,7 @@ export default function CheckoutPage() {
             <button
               type="button"
               onClick={handleCreateOrder}
-              disabled={isSubmitting}
+              disabled={isSubmitting || checkoutItems.length === 0}
               className="w-full h-full bg-yellow-500 hover:bg-yellow-600 disabled:opacity-70 text-white px-6 md:px-10 font-bold text-sm md:text-base transition cursor-pointer flex items-center justify-center min-w-[130px] md:min-w-[200px] md:py-2.5 md:rounded-full md:shadow-sm"
             >
               Buat Pesanan
@@ -493,7 +801,8 @@ export default function CheckoutPage() {
                 Pilih Alamat Pengiriman
               </h3>
               <p className="text-xs text-gray-500 mt-0.5">
-                Pilih alamat tujuan atau tambahkan alamat baru
+                Pilih alamat tujuan, ubah detail alamat, atau tambahkan alamat
+                baru
               </p>
             </div>
 
@@ -501,45 +810,61 @@ export default function CheckoutPage() {
               {addresses.map((item) => {
                 const isSelected = item.id === selectedAddressId;
                 return (
-                  <button
+                  <div
                     key={item.id}
-                    type="button"
-                    onClick={() => {
-                      setSelectedAddressId(item.id);
-                      setIsSelectAddressOpen(false);
-                    }}
-                    className={`w-full text-left rounded-xl border p-4 transition cursor-pointer flex items-start gap-3 ${
+                    className={`w-full rounded-xl border p-4 transition flex items-start justify-between gap-3 ${
                       isSelected
                         ? "border-yellow-400 bg-amber-50/40"
                         : "border-gray-200 hover:border-yellow-300 bg-white"
                     }`}
                   >
-                    <span
-                      className={`mt-0.5 w-5 h-5 rounded-full border flex items-center justify-center shrink-0 transition ${
-                        isSelected
-                          ? "bg-yellow-400 border-yellow-400 text-white"
-                          : "border-gray-300 bg-white"
-                      }`}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedAddressId(item.id);
+                        setIsSelectAddressOpen(false);
+                      }}
+                      className="flex-1 text-left flex items-start gap-3 cursor-pointer"
                     >
-                      {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
-                    </span>
+                      <span
+                        className={`mt-0.5 w-5 h-5 rounded-full border flex items-center justify-center shrink-0 transition ${
+                          isSelected
+                            ? "bg-yellow-400 border-yellow-400 text-white"
+                            : "border-gray-300 bg-white"
+                        }`}
+                      >
+                        {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
+                      </span>
 
-                    <div className="space-y-1 text-xs sm:text-sm">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-bold text-gray-900">
-                          {item.nama}
-                        </span>
-                        <span className="text-gray-300">|</span>
-                        <span className="text-gray-600">{item.noHp}</span>
+                      <div className="space-y-1 text-xs sm:text-sm">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-bold text-gray-900">
+                            {item.nama}
+                          </span>
+                          <span className="text-gray-300">|</span>
+                          <span className="text-gray-600">{item.noHp}</span>
+                        </div>
+                        <p className="text-gray-600 leading-relaxed">
+                          {item.alamatLengkap}
+                        </p>
+                        {item.wilayah && (
+                          <p className="text-[11px] text-gray-500 uppercase">
+                            {item.wilayah}
+                          </p>
+                        )}
                       </div>
-                      <p className="text-gray-600 leading-relaxed">
-                        {item.alamatLengkap}
-                      </p>
-                      <p className="text-[11px] text-gray-500 uppercase">
-                        {item.wilayah}
-                      </p>
-                    </div>
-                  </button>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => openEditAddressModal(item)}
+                      aria-label={`Ubah alamat ${item.nama}`}
+                      title="Ubah Alamat"
+                      className="p-2 rounded-lg text-amber-600 hover:bg-amber-100/70 transition cursor-pointer shrink-0"
+                    >
+                      <Pencil className="w-4 h-4" />
+                    </button>
+                  </div>
                 );
               })}
             </div>
@@ -564,7 +889,7 @@ export default function CheckoutPage() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border-t-4 border-t-yellow-400 relative"
+            className="bg-white rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 shadow-xl border-t-4 border-t-yellow-400 relative"
           >
             <button
               type="button"
@@ -634,6 +959,20 @@ export default function CheckoutPage() {
                 />
               </div>
 
+              <div>
+                <label className="block text-gray-700 font-medium mb-1">
+                  Kecamatan, Kabupaten/Kota, Provinsi, Kode Pos
+                </label>
+                <input
+                  type="text"
+                  value={newAddress.wilayah}
+                  onChange={(e) =>
+                    setNewAddress({ ...newAddress, wilayah: e.target.value })
+                  }
+                  placeholder="Contoh: KATAPANG, KAB. BANDUNG, JAWA BARAT, 40921"
+                  className="w-full border border-gray-300 rounded-lg px-3.5 py-2 text-gray-900 focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 transition"
+                />
+              </div>
 
               <div className="flex gap-3 pt-2">
                 <button
@@ -655,6 +994,129 @@ export default function CheckoutPage() {
         </div>
       )}
 
+      {/* Modal 3: Form Ubah / Edit Alamat */}
+      {isEditAddressOpen && (
+        <div
+          onClick={() => setIsEditAddressOpen(false)}
+          className="fixed inset-0 bg-black/45 z-50 flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 shadow-xl border-t-4 border-t-yellow-400 relative"
+          >
+            <button
+              type="button"
+              onClick={() => setIsEditAddressOpen(false)}
+              aria-label="Tutup"
+              className="absolute top-4 right-4 text-gray-400 hover:text-gray-700 cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <h3 className="text-base font-bold text-gray-900 mb-4">
+              Ubah Alamat Pengiriman
+            </h3>
+
+            <form
+              onSubmit={handleSaveEditedAddress}
+              className="space-y-3.5 text-xs sm:text-sm"
+            >
+              <div>
+                <label className="block text-gray-700 font-medium mb-1">
+                  Nama Lengkap Penerima
+                </label>
+                <input
+                  type="text"
+                  required
+                  autoFocus
+                  value={editAddressForm.nama}
+                  onChange={(e) =>
+                    setEditAddressForm({
+                      ...editAddressForm,
+                      nama: e.target.value,
+                    })
+                  }
+                  placeholder="Nama lengkap penerima"
+                  className="w-full border border-gray-300 rounded-lg px-3.5 py-2 text-gray-900 focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 transition"
+                />
+              </div>
+
+              <div>
+                <label className="block text-gray-700 font-medium mb-1">
+                  Nomor HP
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editAddressForm.noHp}
+                  onChange={(e) =>
+                    setEditAddressForm({
+                      ...editAddressForm,
+                      noHp: e.target.value,
+                    })
+                  }
+                  placeholder="Contoh: (+62) 895 1233 1234"
+                  className="w-full border border-gray-300 rounded-lg px-3.5 py-2 text-gray-900 focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 transition"
+                />
+              </div>
+
+              <div>
+                <label className="block text-gray-700 font-medium mb-1">
+                  Alamat Lengkap (Jalan, RT/RW, Desa/Kelurahan)
+                </label>
+                <textarea
+                  required
+                  rows={3}
+                  value={editAddressForm.alamatLengkap}
+                  onChange={(e) =>
+                    setEditAddressForm({
+                      ...editAddressForm,
+                      alamatLengkap: e.target.value,
+                    })
+                  }
+                  placeholder="Jalan Bojong Salak, RT.3/RW.22, Cilampeni..."
+                  className="w-full border border-gray-300 rounded-lg px-3.5 py-2 text-gray-900 focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 transition"
+                />
+              </div>
+
+              <div>
+                <label className="block text-gray-700 font-medium mb-1">
+                  Kecamatan, Kabupaten/Kota, Provinsi, Kode Pos
+                </label>
+                <input
+                  type="text"
+                  value={editAddressForm.wilayah}
+                  onChange={(e) =>
+                    setEditAddressForm({
+                      ...editAddressForm,
+                      wilayah: e.target.value,
+                    })
+                  }
+                  placeholder="Contoh: KATAPANG, KAB. BANDUNG, JAWA BARAT, 40921"
+                  className="w-full border border-gray-300 rounded-lg px-3.5 py-2 text-gray-900 focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 transition"
+                />
+              </div>
+
+              <div className="flex gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsEditAddressOpen(false)}
+                  className="flex-1 border border-gray-300 text-gray-700 font-semibold py-2.5 rounded-full hover:bg-gray-50 transition cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 bg-yellow-400 hover:bg-yellow-500 text-white font-bold py-2.5 rounded-full transition cursor-pointer"
+                >
+                  Simpan Perubahan
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* Pop-Up Pesanan Berhasil Dibuat */}
       {isOrderSuccessOpen && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
@@ -666,7 +1128,7 @@ export default function CheckoutPage() {
                 <span className="w-3 h-3 rounded-full bg-yellow-400 absolute -top-1 -left-3 animate-pulse" />
                 <span className="w-2.5 h-2.5 rounded-full bg-[#b6ddb9] absolute top-1 -right-3" />
                 <span className="w-2 h-2 rounded-full bg-amber-300 absolute -bottom-1 left-0" />
-
+                
                 <div className="w-20 h-20 rounded-full bg-emerald-50 flex items-center justify-center">
                   <div className="w-14 h-14 rounded-full bg-gradient-to-br from-emerald-400 to-emerald-600 text-white flex items-center justify-center shadow-md">
                     <Check className="w-8 h-8 stroke-[3]" />
@@ -688,7 +1150,7 @@ export default function CheckoutPage() {
                 <div className="flex items-center justify-between">
                   <span className="text-gray-500">Nomor Pesanan</span>
                   <span className="font-bold text-gray-900">
-                    {product.orderId}
+                    {createdOrderId}
                   </span>
                 </div>
 
@@ -710,7 +1172,7 @@ export default function CheckoutPage() {
                     Total Pembayaran
                   </span>
                   <span className="font-extrabold text-amber-600 text-sm sm:text-base">
-                    {formatRupiah(product.subtotal)}
+                    {formatRupiah(finalPaidTotal)}
                   </span>
                 </div>
               </div>
@@ -759,7 +1221,7 @@ export default function CheckoutPage() {
             <p className="text-xs text-gray-500 mb-4">
               Total Tagihan:{" "}
               <span className="font-bold text-gray-900">
-                {formatRupiah(product.subtotal)}
+                {formatRupiah(totalSubtotal)}
               </span>
             </p>
             <div className="w-72 h-72 sm:w-80 sm:h-80 relative bg-white border border-gray-200 rounded-xl overflow-hidden mb-4">
