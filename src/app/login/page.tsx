@@ -13,21 +13,8 @@ import {
   ChevronLeft,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { getSafeRedirectPath, isAdminUser } from "@/lib/auth";
 import LoadingPopup from "@/components/LoadingPopup";
-
-function getSafeRedirectPath(): string {
-  if (typeof window === "undefined") return "/";
-  const params = new URLSearchParams(window.location.search);
-  const redirectTo = params.get("redirect");
-  if (
-    redirectTo &&
-    redirectTo.startsWith("/") &&
-    !redirectTo.startsWith("//")
-  ) {
-    return redirectTo;
-  }
-  return "/";
-}
 
 export default function LoginPage() {
   const router = useRouter();
@@ -56,16 +43,7 @@ export default function LoginPage() {
 
       if (!isMounted) return;
 
-      const roleValue = String(
-        profile?.role ||
-          user.user_metadata?.role ||
-          user.app_metadata?.role ||
-          ""
-      )
-        .trim()
-        .toLowerCase();
-
-      if (roleValue === "admin") {
+      if (isAdminUser(user, profile?.role)) {
         router.replace("/admin");
       } else {
         router.replace(getSafeRedirectPath());
@@ -105,16 +83,7 @@ export default function LoginPage() {
         .eq("id", authData.user.id)
         .maybeSingle();
 
-      const roleValue = String(
-        profile?.role ||
-          authData.user.user_metadata?.role ||
-          authData.user.app_metadata?.role ||
-          ""
-      )
-        .trim()
-        .toLowerCase();
-
-      if (roleValue === "admin") {
+      if (isAdminUser(authData.user, profile?.role)) {
         router.replace("/admin");
       } else {
         router.replace(getSafeRedirectPath());
@@ -153,7 +122,7 @@ export default function LoginPage() {
               priority
             />
             <h1 className="text-xl sm:text-2xl font-bold text-gray-900">
-              Selamat Datang 
+              Selamat Datang
             </h1>
             <p className="text-xs sm:text-sm text-gray-500 mt-1.5">
               Masuk ke akun Warung.in Anda untuk melanjutkan

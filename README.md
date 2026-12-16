@@ -1,36 +1,41 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# 🛒 Warung.in
 
-## Getting Started
+**Warung.in** adalah aplikasi web pemesanan kebutuhan harian warung lokal berbasis **Next.js** dan **Supabase**. Aplikasi ini dirancang untuk memudahkan pelanggan di area sekitar dalam memesan barang warung secara daring (diantar maupun diambil langsung) sekaligus membantu pemilik warung mengelola pesanan, stok produk, dan pencatatan keuangan secara *real-time*.
 
-First, run the development server:
+---
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+## ✨ Fitur Utama
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### 👤 Fitur Pembeli
+* **Katalog & Filter Kategori**: Menjelajahi daftar produk berdasarkan kategori dengan penanda otomatis untuk produk yang **Stok Habis**.
+* **Keranjang Belanja**: Menambah, mengubah jumlah, dan memilih produk yang akan di-*checkout*.
+* **Manajemen Alamat Terpusat**: Mengelola daftar alamat pengiriman area lokal (Nama Penerima, Nomor HP, dan Alamat Lengkap) yang tersinkronisasi antara halaman **Akun (`/akun/alamat`)** dan pop-up langsung di halaman **Checkout (`/checkout`)**.
+* **Metode Pengiriman & Pembayaran Fleksibel**:
+  * Opsi pengiriman: **Diantar** atau **Diambil**.
+  * Metode pembayaran: **COD**, **QRIS** (dengan pratinjau perbesar kode QR), dan **Transfer Bank** (BCA & BRI beserta tombol salin nomor rekening).
+  * Unggah bukti transfer langsung saat checkout.
+* **Pelacakan & Pengelolaan Pesanan (`/akun/pesanan`)**:
+  * Memantau status pesanan secara langsung (*Menunggu Konfirmasi*, *Sedang Diproses*, *Sedang Diantar / Siap Diambil*, *Selesai*, atau *Gagal*).
+  * Mengunggah ulang bukti transfer jika bukti ditolak admin.
+  * Membatalkan pesanan sebelum dikonfirmasi oleh admin (stok otomatis kembali).
+  * Konfirmasi penerimaan pesanan saat barang tiba.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### 🛠️ Fitur Admin
+* **Dashboard Pesanan (`/admin`)**:
+  * Ringkasan jumlah pesanan berdasarkan status (**Pesanan Masuk**, **Pesanan di Proses**, **Pesanan Selesai**, **Pesanan Gagal**) dan filter per bulan/tahun.
+  * Verifikasi pesanan COD maupun bukti transfer pembeli (Konfirmasi, Tolak Bukti untuk unggah ulang, atau Tolak Pesanan dengan pengembalian stok otomatis).
+  * Pembaruan progres pesanan hingga selesai.
+* **Manajemen Kategori & Produk (`/admin/kategori`)**:
+  * Tambah, edit nama secara *inline*, unggah ikon foto, dan hapus kategori.
+  * Pemisahan tabel antara **Produk Tersedia** dan **Stok Habis** lengkap dengan indikator stok menipis dan tombol cepat **Restock**.
+* **Pencatatan Keuangan (`/admin/pencatatan`)**:
+  * Rekap otomatis pemasukan dari transaksi yang telah selesai dan pencatatan pengeluaran operasional warung.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+---
 
-## Learn More
+## 🧰 Teknologi yang Digunakan
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+* **Framework**: [Next.js](https://nextjs.org/) (App Router) & React
+* **Bahasa**: TypeScript
+* **Styling & Ikon**: Tailwind CSS & [Lucide React](https://lucide.dev/)
+* **Backend & Database**: [Supabase](https://supabase.com/) (Auth, PostgreSQL, Storage, & Realtime)

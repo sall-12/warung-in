@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useCart } from "@/context/CartContext";
+import { formatRupiah, resolveImageSrc } from "@/lib/format";
 
 export default function KeranjangPage() {
   const router = useRouter();
@@ -38,14 +39,6 @@ export default function KeranjangPage() {
   }, [isAdmin, router]);
 
   if (isAdmin) return null;
-
-  const formatRupiah = (angka: number) => "Rp" + angka.toLocaleString("id-ID");
-
-  const resolveImageSrc = (gambar: string) => {
-    if (!gambar) return "";
-    if (gambar.startsWith("http") || gambar.startsWith("/")) return gambar;
-    return `/${gambar}`;
-  };
 
   const isAllSelected =
     items.length > 0 && items.every((item) => item.selected);

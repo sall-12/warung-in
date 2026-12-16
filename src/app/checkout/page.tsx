@@ -23,6 +23,9 @@ import {
 } from "lucide-react";
 import LoadingPopup from "@/components/LoadingPopup";
 import { supabase } from "@/lib/supabase";
+import { formatRupiah, resolveImageSrc } from "@/lib/format";
+import { resolveProfileContact } from "@/lib/auth";
+import { uploadTransferProof } from "@/lib/storage";
 import {
   addOrder,
   generateRandomTrxId,
@@ -38,24 +41,120 @@ import {
   updateUserAddress,
 } from "@/lib/addressStore";
 import { useCart } from "@/context/CartContext";
+import AddressFormFields from "@/components/AddressFormFields";
 
-async function uploadBuktiTransferFile(
-  file: File,
-  trxId: string
-): Promise<string> {
-  const ext = file.name.split(".").pop() || "jpg";
-  const filePath = `bukti-tf/${trxId.toLowerCase()}.${ext}`;
+const BANK_ACCOUNTS = [
+  { bank: "BCA" as const, displayNumber: "123 456 7890", rawNumber: "1234567890" },
+  { bank: "BRI" as const, displayNumber: "0987 654 3210", rawNumber: "09876543210" },
+];
 
-  const { error: uploadErr } = await supabase.storage
-    .from("produk")
-    .upload(filePath, file, { upsert: true });
+interface AddressModalProps {
+  title: string;
+  submitLabel: string;
+  onSubmit: (e: React.FormEvent<HTMLFormElement>) => void;
+  onClose: () => void;
+  children: React.ReactNode;
+}
 
-  if (uploadErr) {
-    throw new Error("Gagal mengunggah bukti transfer: " + uploadErr.message);
-  }
+function AddressModal({
+  title,
+  submitLabel,
+  onSubmit,
+  onClose,
+  children,
+}: AddressModalProps) {
+  return (
+    <div
+      onClick={onClose}
+      className="fixed inset-0 bg-black/45 z-50 flex items-center justify-center p-4"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="bg-white rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 shadow-xl border-t-4 border-t-yellow-400 relative"
+      >
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Tutup"
+          className="absolute top-4 right-4 text-gray-400 hover:text-gray-700 cursor-pointer"
+        >
+          <X className="w-5 h-5" />
+        </button>
 
-  const { data } = supabase.storage.from("produk").getPublicUrl(filePath);
-  return data.publicUrl;
+        <h3 className="text-base font-bold text-gray-900 mb-4">{title}</h3>
+
+        <form onSubmit={onSubmit} className="space-y-3.5 text-xs sm:text-sm">
+          {children}
+
+          <div className="flex gap-3 pt-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="flex-1 border border-gray-300 text-gray-700 font-semibold py-2.5 rounded-full hover:bg-gray-50 transition cursor-pointer"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              className="flex-1 bg-yellow-400 hover:bg-yellow-500 text-white font-bold py-2.5 rounded-full transition cursor-pointer"
+            >
+              {submitLabel}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+interface BankAccountCardProps {
+  bank: "BCA" | "BRI";
+  displayNumber: string;
+  rawNumber: string;
+  copiedBank: "BCA" | "BRI" | null;
+  onCopy: (rekening: string, bank: "BCA" | "BRI") => void;
+}
+
+function BankAccountCard({
+  bank,
+  displayNumber,
+  rawNumber,
+  copiedBank,
+  onCopy,
+}: BankAccountCardProps) {
+  const isCopied = copiedBank === bank;
+
+  return (
+    <div className="bg-white border border-gray-200 rounded-md p-3 md:p-4 mb-2.5 shadow-sm w-full md:min-w-[340px] md:w-fit">
+      <p className="text-[10px] md:text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">
+        Bank {bank}
+      </p>
+      <div className="flex items-center justify-between gap-4 mb-1">
+        <p className="text-lg md:text-xl font-mono text-gray-900 font-bold tracking-widest">
+          {displayNumber}
+        </p>
+        <button
+          type="button"
+          onClick={() => onCopy(rawNumber, bank)}
+          aria-label={`Salin nomor rekening ${bank}`}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold border transition cursor-pointer shrink-0 ${
+            isCopied
+              ? "bg-green-50 border-green-300 text-green-700"
+              : "bg-yellow-50 hover:bg-yellow-100 border-yellow-300 text-yellow-800"
+          }`}
+        >
+          {isCopied ? (
+            <Check className="w-3.5 h-3.5" />
+          ) : (
+            <Copy className="w-3.5 h-3.5" />
+          )}
+        </button>
+      </div>
+      <p className="text-xs md:text-sm text-gray-600 font-medium">
+        a.n. Warung In Sejahtera
+      </p>
+    </div>
+  );
 }
 
 export default function CheckoutPage() {
@@ -134,23 +233,11 @@ export default function CheckoutPage() {
 
       if (!isMounted) return;
 
-      const resolvedName =
-        profile?.nama ||
-        profile?.full_name ||
-        user.user_metadata?.nama ||
-        user.user_metadata?.full_name ||
-        user.email?.split("@")[0] ||
-        "Pelanggan";
-
-      const resolvedPhone =
-        profile?.no_hp ||
-        profile?.phone ||
-        profile?.telepon ||
-        user.user_metadata?.no_hp ||
-        "";
-
-      const resolvedAlamat =
-        profile?.alamat || profile?.alamat_lengkap || "";
+      const {
+        nama: resolvedName,
+        noHp: resolvedPhone,
+        alamat: resolvedAlamat,
+      } = resolveProfileContact(profile, user, "Pelanggan");
 
       setCurrentUserId(user.id);
       setAccountProfile({
@@ -211,14 +298,6 @@ export default function CheckoutPage() {
     (sum, item) => sum + item.harga * item.qty,
     0
   );
-
-  const formatRupiah = (angka: number) => "Rp" + angka.toLocaleString("id-ID");
-
-  const resolveImageSrc = (gambar: string) => {
-    if (!gambar) return "";
-    if (gambar.startsWith("http") || gambar.startsWith("/")) return gambar;
-    return `/${gambar}`;
-  };
 
   const openAddAddressModal = () => {
     setNewAddress({
@@ -312,7 +391,7 @@ export default function CheckoutPage() {
 
       if (paymentMethod !== "COD") {
         if (buktiTransfer) {
-          buktiUrl = await uploadBuktiTransferFile(buktiTransfer, nextTrx);
+          buktiUrl = await uploadTransferProof(buktiTransfer, nextTrx);
         } else {
           buktiUrl = "/qris.png";
         }
@@ -672,66 +751,16 @@ export default function CheckoutPage() {
                   <p className="text-xs md:text-sm font-bold text-gray-800 mb-2">
                     Transfer ke Rekening Berikut:
                   </p>
-                  <div className="bg-white border border-gray-200 rounded-md p-3 md:p-4 mb-2.5 shadow-sm w-full md:min-w-[340px] md:w-fit">
-                    <p className="text-[10px] md:text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">
-                      Bank BCA
-                    </p>
-                    <div className="flex items-center justify-between gap-4 mb-1">
-                      <p className="text-lg md:text-xl font-mono text-gray-900 font-bold tracking-widest">
-                        123 456 7890
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => handleCopyRekening("1234567890", "BCA")}
-                        aria-label="Salin nomor rekening BCA"
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold border transition cursor-pointer shrink-0 ${
-                          copiedBank === "BCA"
-                            ? "bg-green-50 border-green-300 text-green-700"
-                            : "bg-yellow-50 hover:bg-yellow-100 border-yellow-300 text-yellow-800"
-                        }`}
-                      >
-                        {copiedBank === "BCA" ? (
-                          <Check className="w-3.5 h-3.5" />
-                        ) : (
-                          <Copy className="w-3.5 h-3.5" />
-                        )}
-                      </button>
-                    </div>
-                    <p className="text-xs md:text-sm text-gray-600 font-medium">
-                      a.n. Warung In Sejahtera
-                    </p>
-                  </div>
-                  <div className="bg-white border border-gray-200 rounded-md p-3 md:p-4 mb-2.5 shadow-sm w-full md:min-w-[340px] md:w-fit">
-                    <p className="text-[10px] md:text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">
-                      Bank BRI
-                    </p>
-                    <div className="flex items-center justify-between gap-4 mb-1">
-                      <p className="text-lg md:text-xl font-mono text-gray-900 font-bold tracking-widest">
-                        0987 654 3210
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleCopyRekening("09876543210", "BRI")
-                        }
-                        aria-label="Salin nomor rekening BRI"
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold border transition cursor-pointer shrink-0 ${
-                          copiedBank === "BRI"
-                            ? "bg-green-50 border-green-300 text-green-700"
-                            : "bg-yellow-50 hover:bg-yellow-100 border-yellow-300 text-yellow-800"
-                        }`}
-                      >
-                        {copiedBank === "BRI" ? (
-                          <Check className="w-3.5 h-3.5" />
-                        ) : (
-                          <Copy className="w-3.5 h-3.5" />
-                        )}
-                      </button>
-                    </div>
-                    <p className="text-xs md:text-sm text-gray-600 font-medium">
-                      a.n. Warung In Sejahtera
-                    </p>
-                  </div>
+                  {BANK_ACCOUNTS.map((account) => (
+                    <BankAccountCard
+                      key={account.bank}
+                      bank={account.bank}
+                      displayNumber={account.displayNumber}
+                      rawNumber={account.rawNumber}
+                      copiedBank={copiedBank}
+                      onCopy={handleCopyRekening}
+                    />
+                  ))}
                   <p className="text-[10px] md:text-xs text-gray-500 leading-relaxed">
                     Pastikan nominal transfer sesuai dengan total tagihan.
                   </p>
@@ -1015,206 +1044,36 @@ export default function CheckoutPage() {
 
       {/* Modal 2: Form Tambah Alamat Baru Langsung di Checkout */}
       {isAddAddressOpen && (
-        <div
-          onClick={() => setIsAddAddressOpen(false)}
-          className="fixed inset-0 bg-black/45 z-50 flex items-center justify-center p-4"
+        <AddressModal
+          title="Tambah Alamat Baru"
+          submitLabel="Simpan & Gunakan"
+          onSubmit={handleSaveNewAddress}
+          onClose={() => setIsAddAddressOpen(false)}
         >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 shadow-xl border-t-4 border-t-yellow-400 relative"
-          >
-            <button
-              type="button"
-              onClick={() => setIsAddAddressOpen(false)}
-              aria-label="Tutup"
-              className="absolute top-4 right-4 text-gray-400 hover:text-gray-700 cursor-pointer"
-            >
-              <X className="w-5 h-5" />
-            </button>
-
-            <h3 className="text-base font-bold text-gray-900 mb-4">
-              Tambah Alamat Baru
-            </h3>
-
-            <form
-              onSubmit={handleSaveNewAddress}
-              className="space-y-3.5 text-xs sm:text-sm"
-            >
-              <div>
-                <label className="block text-gray-700 font-medium mb-1">
-                  Nama Lengkap Penerima
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={newAddress.nama}
-                  onChange={(e) =>
-                    setNewAddress({ ...newAddress, nama: e.target.value })
-                  }
-                  placeholder="Nama lengkap penerima"
-                  className="w-full border border-gray-300 rounded-lg px-3.5 py-2 text-gray-900 focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 transition"
-                />
-              </div>
-
-              <div>
-                <label className="block text-gray-700 font-medium mb-1">
-                  Nomor HP
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={newAddress.noHp}
-                  onChange={(e) =>
-                    setNewAddress({ ...newAddress, noHp: e.target.value })
-                  }
-                  placeholder="Contoh: 089512345678"
-                  className="w-full border border-gray-300 rounded-lg px-3.5 py-2 text-gray-900 focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 transition"
-                />
-              </div>
-
-              <div>
-                <label className="block text-gray-700 font-medium mb-1">
-                  Alamat Lengkap (Jalan, Nomor Rumah, RT/RW, Patokan)
-                </label>
-                <textarea
-                  required
-                  rows={3}
-                  autoFocus
-                  value={newAddress.alamatLengkap}
-                  onChange={(e) =>
-                    setNewAddress({
-                      ...newAddress,
-                      alamatLengkap: e.target.value,
-                    })
-                  }
-                  placeholder="Contoh: Jl. Bojong Salak No. 12, RT 03/RW 22, dekat Masjid Al-Ikhlas"
-                  className="w-full border border-gray-300 rounded-lg px-3.5 py-2 text-gray-900 focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 transition"
-                />
-              </div>
-
-              <div className="flex gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIsAddAddressOpen(false)}
-                  className="flex-1 border border-gray-300 text-gray-700 font-semibold py-2.5 rounded-full hover:bg-gray-50 transition cursor-pointer"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  className="flex-1 bg-yellow-400 hover:bg-yellow-500 text-white font-bold py-2.5 rounded-full transition cursor-pointer"
-                >
-                  Simpan &amp; Gunakan
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+          <AddressFormFields
+            value={newAddress}
+            onChange={setNewAddress}
+            autoFocusField="alamatLengkap"
+          />
+        </AddressModal>
       )}
 
       {/* Modal 3: Form Ubah / Edit Alamat */}
       {isEditAddressOpen && (
-        <div
-          onClick={() => setIsEditAddressOpen(false)}
-          className="fixed inset-0 bg-black/45 z-50 flex items-center justify-center p-4"
+        <AddressModal
+          title="Ubah Alamat Pengiriman"
+          submitLabel="Simpan Perubahan"
+          onSubmit={handleSaveEditedAddress}
+          onClose={() => setIsEditAddressOpen(false)}
         >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 shadow-xl border-t-4 border-t-yellow-400 relative"
-          >
-            <button
-              type="button"
-              onClick={() => setIsEditAddressOpen(false)}
-              aria-label="Tutup"
-              className="absolute top-4 right-4 text-gray-400 hover:text-gray-700 cursor-pointer"
-            >
-              <X className="w-5 h-5" />
-            </button>
-
-            <h3 className="text-base font-bold text-gray-900 mb-4">
-              Ubah Alamat Pengiriman
-            </h3>
-
-            <form
-              onSubmit={handleSaveEditedAddress}
-              className="space-y-3.5 text-xs sm:text-sm"
-            >
-              <div>
-                <label className="block text-gray-700 font-medium mb-1">
-                  Nama Lengkap Penerima
-                </label>
-                <input
-                  type="text"
-                  required
-                  autoFocus
-                  value={editAddressForm.nama}
-                  onChange={(e) =>
-                    setEditAddressForm({
-                      ...editAddressForm,
-                      nama: e.target.value,
-                    })
-                  }
-                  placeholder="Nama lengkap penerima"
-                  className="w-full border border-gray-300 rounded-lg px-3.5 py-2 text-gray-900 focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 transition"
-                />
-              </div>
-
-              <div>
-                <label className="block text-gray-700 font-medium mb-1">
-                  Nomor HP
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={editAddressForm.noHp}
-                  onChange={(e) =>
-                    setEditAddressForm({
-                      ...editAddressForm,
-                      noHp: e.target.value,
-                    })
-                  }
-                  placeholder="Contoh: 089512345678"
-                  className="w-full border border-gray-300 rounded-lg px-3.5 py-2 text-gray-900 focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 transition"
-                />
-              </div>
-
-              <div>
-                <label className="block text-gray-700 font-medium mb-1">
-                  Alamat Lengkap (Jalan, Nomor Rumah, RT/RW, Patokan)
-                </label>
-                <textarea
-                  required
-                  rows={3}
-                  value={editAddressForm.alamatLengkap}
-                  onChange={(e) =>
-                    setEditAddressForm({
-                      ...editAddressForm,
-                      alamatLengkap: e.target.value,
-                    })
-                  }
-                  placeholder="Contoh: Jl. Bojong Salak No. 12, RT 03/RW 22, dekat Masjid Al-Ikhlas"
-                  className="w-full border border-gray-300 rounded-lg px-3.5 py-2 text-gray-900 focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 transition"
-                />
-              </div>
-
-              <div className="flex gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIsEditAddressOpen(false)}
-                  className="flex-1 border border-gray-300 text-gray-700 font-semibold py-2.5 rounded-full hover:bg-gray-50 transition cursor-pointer"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  className="flex-1 bg-yellow-400 hover:bg-yellow-500 text-white font-bold py-2.5 rounded-full transition cursor-pointer"
-                >
-                  Simpan Perubahan
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+          <AddressFormFields
+            value={editAddressForm}
+            onChange={(next) =>
+              setEditAddressForm({ ...editAddressForm, ...next })
+            }
+            autoFocusField="nama"
+          />
+        </AddressModal>
       )}
 
       {/* Pop-Up Pesanan Berhasil Dibuat */}

@@ -13,6 +13,8 @@ import {
   ImagePlus,
   ChevronDown,
   Package,
+  PackageCheck,
+  PackageX,
   Tag,
   AlertCircle,
   Camera,
@@ -38,6 +40,31 @@ interface ProductItem {
   gambar_url: string | null;
 }
 
+async function uploadImageToSupabase(
+  file: File,
+  folderPrefix = ""
+): Promise<string> {
+  const fileExt = file.name.split(".").pop() || "jpg";
+  const randomName = `${Date.now()}-${Math.random()
+    .toString(36)
+    .substring(2, 8)}.${fileExt}`;
+  const filePath = folderPrefix ? `${folderPrefix}/${randomName}` : randomName;
+
+  const { error: uploadError } = await supabase.storage
+    .from("produk")
+    .upload(filePath, file, {
+      cacheControl: "3600",
+      upsert: false,
+    });
+
+  if (uploadError) {
+    throw new Error("Gagal upload gambar: " + uploadError.message);
+  }
+
+  const { data } = supabase.storage.from("produk").getPublicUrl(filePath);
+  return data.publicUrl;
+}
+
 export default function AdminKategoriProdukPage() {
   const router = useRouter();
   const categoryFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -49,6 +76,9 @@ export default function AdminKategoriProdukPage() {
 
   const [selectedCategoryFilter, setSelectedCategoryFilter] =
     useState<string>("ALL");
+  const [stockTableFilter, setStockTableFilter] = useState<
+    "ALL" | "TERSEDIA" | "HABIS"
+  >("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedProductIds, setSelectedProductIds] = useState<string[]>([]);
 
@@ -142,7 +172,8 @@ export default function AdminKategoriProdukPage() {
     };
   }, [router]);
 
-  const filteredProducts = products.filter((item) => {
+  // Filter berdasarkan kategori dan kata kunci pencarian
+  const scopedProducts = products.filter((item) => {
     const matchCategory =
       selectedCategoryFilter === "ALL" ||
       item.category_id === selectedCategoryFilter;
@@ -152,15 +183,28 @@ export default function AdminKategoriProdukPage() {
     return matchCategory && matchSearch;
   });
 
-  const isAllSelected =
-    filteredProducts.length > 0 &&
-    filteredProducts.every((p) => selectedProductIds.includes(p.id));
+  // Pisahkan produk stok tersedia (> 0) dan stok habis (<= 0)
+  const availableProducts = scopedProducts.filter((item) => item.stok > 0);
+  const outOfStockProducts = scopedProducts.filter((item) => item.stok <= 0);
 
-  const toggleSelectAll = () => {
-    if (isAllSelected) {
-      setSelectedProductIds([]);
+  const isAllAvailableSelected =
+    availableProducts.length > 0 &&
+    availableProducts.every((p) => selectedProductIds.includes(p.id));
+
+  const isAllOutOfStockSelected =
+    outOfStockProducts.length > 0 &&
+    outOfStockProducts.every((p) => selectedProductIds.includes(p.id));
+
+  const toggleSelectGroup = (groupItems: ProductItem[], isAllChecked: boolean) => {
+    const groupIds = groupItems.map((p) => p.id);
+    if (isAllChecked) {
+      setSelectedProductIds((prev) =>
+        prev.filter((id) => !groupIds.includes(id))
+      );
     } else {
-      setSelectedProductIds(filteredProducts.map((p) => p.id));
+      setSelectedProductIds((prev) =>
+        Array.from(new Set([...prev, ...groupIds]))
+      );
     }
   };
 
@@ -170,38 +214,16 @@ export default function AdminKategoriProdukPage() {
     );
   };
 
-  const uploadImageToSupabase = async (
-    file: File,
-    folderPrefix = ""
-  ): Promise<string> => {
-    const fileExt = file.name.split(".").pop() || "jpg";
-    const randomName = `${Date.now()}-${Math.random()
-      .toString(36)
-      .substring(2, 8)}.${fileExt}`;
-    const filePath = folderPrefix ? `${folderPrefix}/${randomName}` : randomName;
-
-    const { error: uploadError } = await supabase.storage
-      .from("produk")
-      .upload(filePath, file, {
-        cacheControl: "3600",
-        upsert: false,
-      });
-
-    if (uploadError) {
-      throw new Error("Gagal upload gambar: " + uploadError.message);
-    }
-
-    const { data } = supabase.storage.from("produk").getPublicUrl(filePath);
-    return data.publicUrl;
-  };
-
   const openAddProductModal = () => {
     setErrorBanner(null);
     setEditingProduct(null);
     setSelectedImageFile(null);
     setProductForm({
       nama: "",
-      category_id: categories[0]?.id || "",
+      category_id:
+        selectedCategoryFilter !== "ALL"
+          ? selectedCategoryFilter
+          : categories[0]?.id || "",
       harga: "",
       harga_modal: "",
       stok: "",
@@ -392,7 +414,6 @@ export default function AdminKategoriProdukPage() {
     }
   };
 
-  // Mulai edit nama kategori langsung di dalam barisnya
   const startInlineEdit = (cat: CategoryItem) => {
     setErrorBanner(null);
     setInlineEditingId(cat.id);
@@ -404,7 +425,6 @@ export default function AdminKategoriProdukPage() {
     setInlineEditingName("");
   };
 
-  // Simpan perubahan nama kategori dari kolom inline
   const handleSaveInlineEdit = async (categoryId: string) => {
     const trimmed = inlineEditingName.trim();
     const currentCat = categories.find((c) => c.id === categoryId);
@@ -452,7 +472,6 @@ export default function AdminKategoriProdukPage() {
     }
   };
 
-  // Upload foto langsung saat ikon kamera pada baris kategori diklik
   const handleDirectCategoryPhotoUpload = async (
     categoryId: string,
     e: React.ChangeEvent<HTMLInputElement>
@@ -570,6 +589,121 @@ export default function AdminKategoriProdukPage() {
     }
   };
 
+  const renderProductRow = (product: ProductItem) => {
+    const isChecked = selectedProductIds.includes(product.id);
+    const isHabis = product.stok <= 0;
+
+    return (
+      <div
+        key={product.id}
+        className={`rounded-2xl border p-4 sm:px-5 sm:py-4 shadow-2xs transition grid grid-cols-1 md:grid-cols-12 items-center gap-3 md:gap-2 ${
+          isChecked
+            ? "border-yellow-400 bg-amber-50/20"
+            : isHabis
+            ? "border-red-200 bg-white hover:border-red-300"
+            : "bg-white border-gray-200/80 hover:border-yellow-300"
+        }`}
+      >
+        <div className="md:col-span-6 flex items-center gap-3.5 sm:gap-4">
+          <input
+            type="checkbox"
+            checked={isChecked}
+            onChange={() => toggleSelectOne(product.id)}
+            aria-label={`Pilih ${product.nama}`}
+            className="w-4 h-4 rounded border-gray-300 text-yellow-400 focus:ring-yellow-400 cursor-pointer shrink-0"
+          />
+
+          <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl border border-gray-200 bg-gray-50 flex items-center justify-center relative overflow-hidden shrink-0">
+            {product.gambar_url ? (
+              <Image
+                src={product.gambar_url}
+                alt={product.nama}
+                fill
+                unoptimized
+                className={`object-contain p-1.5 transition ${
+                  isHabis ? "opacity-45 grayscale" : ""
+                }`}
+              />
+            ) : (
+              <span className="text-[10px] text-gray-300">No Image</span>
+            )}
+
+            {isHabis && (
+              <span className="absolute inset-x-0 bottom-0 bg-red-600/90 text-white text-[9px] font-extrabold text-center py-0.5 tracking-wide uppercase">
+                Habis
+              </span>
+            )}
+          </div>
+
+          <div className="min-w-0">
+            <p
+              className={`text-xs sm:text-sm font-bold truncate ${
+                isHabis ? "text-gray-600" : "text-gray-900"
+              }`}
+            >
+              {product.nama}
+            </p>
+            <span className="inline-flex items-center gap-1 mt-1 px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200/70 text-amber-700 text-[10px] font-semibold">
+              <Tag className="w-2.5 h-2.5" />
+              {getCategoryName(product.category_id)}
+            </span>
+          </div>
+        </div>
+
+        <div className="md:col-span-2 flex justify-between md:justify-center items-center text-xs sm:text-sm pl-8 md:pl-0">
+          <span className="md:hidden text-gray-400">Harga:</span>
+          <div className="text-right md:text-center">
+            <span className="block font-semibold text-gray-800">
+              {formatRupiah(product.harga)}
+            </span>
+            {product.harga_modal > 0 && (
+              <span className="block text-[10px] text-gray-400">
+                Modal: {formatRupiah(product.harga_modal)}
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="md:col-span-2 flex justify-between md:justify-center items-center text-xs sm:text-sm pl-8 md:pl-0">
+          <span className="md:hidden text-gray-400">Stok:</span>
+          {isHabis ? (
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-red-100 border border-red-300 text-red-700 text-xs font-extrabold">
+              Habis (0)
+            </span>
+          ) : product.stok <= 10 ? (
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-700 text-xs font-bold">
+              Menipis ({product.stok})
+            </span>
+          ) : (
+            <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#b6ddb9]/45 text-emerald-800">
+              {product.stok}
+            </span>
+          )}
+        </div>
+
+        <div className="md:col-span-2 flex items-center justify-end md:justify-center gap-2 pt-2 md:pt-0 border-t md:border-t-0 border-gray-100">
+          <button
+            type="button"
+            onClick={() => openEditProductModal(product)}
+            className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-yellow-400 hover:bg-yellow-500 text-white font-bold text-xs transition cursor-pointer shadow-2xs"
+          >
+            <Pencil className="w-3 h-3" />
+            <span>{isHabis ? "Restock" : "Edit"}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setDeleteTarget({ type: "single", product })}
+            aria-label={`Hapus ${product.nama}`}
+            className="w-8 h-8 rounded-lg border border-red-200 bg-red-50/60 hover:bg-red-500 text-red-500 hover:text-white flex items-center justify-center transition cursor-pointer"
+          >
+            <Trash2 className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className="min-h-screen md:h-screen md:overflow-hidden bg-gray-100 flex flex-col md:flex-row font-sans">
       <AdminSidebar />
@@ -600,7 +734,7 @@ export default function AdminKategoriProdukPage() {
                 aria-label="Filter Kategori"
                 value={selectedCategoryFilter}
                 onChange={(e) => setSelectedCategoryFilter(e.target.value)}
-                className="w-full lg:w-44 appearance-none bg-white border border-gray-300 hover:border-yellow-400 focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 rounded-full py-2 pl-4 pr-9 text-xs sm:text-sm font-medium text-gray-700 focus:outline-none transition cursor-pointer"
+                className="w-full lg:w-48 appearance-none bg-white border border-gray-300 hover:border-yellow-400 focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 rounded-full py-2 pl-4 pr-9 text-xs sm:text-sm font-medium text-gray-700 focus:outline-none transition cursor-pointer"
               >
                 <option value="ALL">Semua Kategori</option>
                 {categories.map((cat) => (
@@ -644,8 +778,8 @@ export default function AdminKategoriProdukPage() {
             </div>
           </div>
 
-          {/* 2. Dua Kartu Ringkasan: Kategori & Produk */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {/* 2. Tiga Kartu Ringkasan: Kategori, Produk Tersedia & Stok Habis */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <button
               type="button"
               onClick={openCategoryModal}
@@ -656,7 +790,7 @@ export default function AdminKategoriProdukPage() {
                   Kategori
                 </span>
                 <span className="text-[11px] font-semibold text-amber-600 opacity-0 group-hover:opacity-100 transition">
-                  Kelola & Foto Kategori →
+                  Kelola →
                 </span>
               </div>
               <p className="text-2xl sm:text-3xl font-extrabold text-amber-500">
@@ -666,20 +800,74 @@ export default function AdminKategoriProdukPage() {
 
             <button
               type="button"
-              onClick={() => {
-                setSelectedCategoryFilter("ALL");
-                setSearchQuery("");
-              }}
-              className="bg-white rounded-2xl border border-gray-200/80 hover:border-emerald-400 p-5 sm:p-6 text-left transition shadow-2xs cursor-pointer"
+              onClick={() =>
+                setStockTableFilter((prev) =>
+                  prev === "TERSEDIA" ? "ALL" : "TERSEDIA"
+                )
+              }
+              className={`bg-white rounded-2xl border p-5 sm:p-6 text-left transition shadow-2xs cursor-pointer ${
+                stockTableFilter === "TERSEDIA"
+                  ? "border-emerald-400 ring-2 ring-emerald-100"
+                  : "border-gray-200/80 hover:border-emerald-400"
+              }`}
             >
-              <p className="text-sm sm:text-base font-bold text-gray-800 mb-2">
-                Produk
+              <div className="flex items-center justify-between mb-2">
+                <p className="text-sm sm:text-base font-bold text-gray-800">
+                  Produk Tersedia
+                </p>
+                <PackageCheck className="w-4 h-4 text-emerald-500" />
+              </div>
+              <p className="text-2xl sm:text-3xl font-extrabold text-emerald-600">
+                {isInitialLoading ? "-" : availableProducts.length}
               </p>
-              <p className="text-2xl sm:text-3xl font-extrabold text-gray-900">
-                {isInitialLoading ? "-" : products.length}
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                setStockTableFilter((prev) =>
+                  prev === "HABIS" ? "ALL" : "HABIS"
+                )
+              }
+              className={`bg-white rounded-2xl border p-5 sm:p-6 text-left transition shadow-2xs cursor-pointer ${
+                stockTableFilter === "HABIS"
+                  ? "border-red-400 ring-2 ring-red-100"
+                  : "border-gray-200/80 hover:border-red-400"
+              }`}
+            >
+              <div className="flex items-center justify-between mb-2">
+                <p className="text-sm sm:text-base font-bold text-gray-800">
+                  Stok Habis
+                </p>
+                <PackageX className="w-4 h-4 text-red-500" />
+              </div>
+              <p className="text-2xl sm:text-3xl font-extrabold text-red-600">
+                {isInitialLoading ? "-" : outOfStockProducts.length}
               </p>
             </button>
           </div>
+
+          {/* Info Filter Tampilan Tabel Jika Difilter Salah Satu */}
+          {stockTableFilter !== "ALL" && (
+            <div className="flex items-center justify-between bg-amber-50 border border-amber-200 rounded-2xl px-4 py-2.5 text-xs">
+              <span className="text-amber-800 font-medium">
+                Menampilkan tabel{" "}
+                <strong>
+                  {stockTableFilter === "TERSEDIA"
+                    ? "Produk Tersedia"
+                    : "Stok Habis"}
+                </strong>{" "}
+                saja
+              </span>
+              <button
+                type="button"
+                onClick={() => setStockTableFilter("ALL")}
+                className="font-bold text-amber-700 hover:underline cursor-pointer"
+              >
+                Tampilkan Kedua Tabel
+              </button>
+            </div>
+          )}
 
           {/* Bar Hapus Massal Jika Ada Produk Dicentang */}
           {selectedProductIds.length > 0 && (
@@ -698,24 +886,6 @@ export default function AdminKategoriProdukPage() {
             </div>
           )}
 
-          {/* 3. Header Tabel Produk */}
-          <div className="hidden md:grid grid-cols-12 items-center bg-white rounded-2xl border border-gray-200/80 px-5 py-3.5 text-xs sm:text-sm font-bold text-gray-800 shadow-2xs">
-            <div className="col-span-1 flex items-center">
-              <input
-                type="checkbox"
-                checked={isAllSelected}
-                onChange={toggleSelectAll}
-                aria-label="Pilih semua produk"
-                className="w-4 h-4 rounded border-gray-300 text-yellow-400 focus:ring-yellow-400 cursor-pointer"
-              />
-            </div>
-            <div className="col-span-5">Nama Produk</div>
-            <div className="col-span-2 text-center">Harga</div>
-            <div className="col-span-2 text-center">Stok</div>
-            <div className="col-span-2 text-center">Aksi</div>
-          </div>
-
-          {/* 4. Daftar Baris Produk */}
           {isInitialLoading ? (
             <div className="space-y-3">
               {[1, 2, 3].map((n) => (
@@ -734,116 +904,117 @@ export default function AdminKategoriProdukPage() {
                 </div>
               ))}
             </div>
-          ) : filteredProducts.length === 0 ? (
-            <div className="bg-white rounded-2xl border border-gray-200/80 p-12 flex flex-col items-center justify-center text-center">
-              <Package className="w-10 h-10 text-gray-300 mb-2" />
-              <p className="text-sm font-semibold text-gray-600">
-                Produk tidak ditemukan
-              </p>
-              <p className="text-xs text-gray-400 mt-1">
-                Coba ubah kata kunci pencarian atau tambahkan produk baru.
-              </p>
-            </div>
           ) : (
-            <div className="space-y-3">
-              {filteredProducts.map((product) => {
-                const isChecked = selectedProductIds.includes(product.id);
-                return (
-                  <div
-                    key={product.id}
-                    className={`bg-white rounded-2xl border p-4 sm:px-5 sm:py-4 shadow-2xs transition grid grid-cols-1 md:grid-cols-12 items-center gap-3 md:gap-2 ${
-                      isChecked
-                        ? "border-yellow-400 bg-amber-50/20"
-                        : "border-gray-200/80 hover:border-yellow-300"
-                    }`}
-                  >
-                    <div className="md:col-span-6 flex items-center gap-3.5 sm:gap-4">
+            <div className="space-y-7">
+              {/* TABEL 1: PRODUK TERSEDIA */}
+              {stockTableFilter !== "HABIS" && (
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between px-1">
+                    <div className="flex items-center gap-2">
+                      <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+                      <h2 className="text-sm sm:text-base font-extrabold text-gray-800">
+                        Produk Tersedia ({availableProducts.length})
+                      </h2>
+                    </div>
+                    {selectedCategoryFilter !== "ALL" && (
+                      <span className="text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-3 py-0.5 rounded-full">
+                        {getCategoryName(selectedCategoryFilter)}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="hidden md:grid grid-cols-12 items-center bg-white rounded-2xl border border-gray-200/80 px-5 py-3.5 text-xs sm:text-sm font-bold text-gray-800 shadow-2xs">
+                    <div className="col-span-1 flex items-center">
                       <input
                         type="checkbox"
-                        checked={isChecked}
-                        onChange={() => toggleSelectOne(product.id)}
-                        aria-label={`Pilih ${product.nama}`}
-                        className="w-4 h-4 rounded border-gray-300 text-yellow-400 focus:ring-yellow-400 cursor-pointer shrink-0"
-                      />
-
-                      <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl border border-gray-200 bg-gray-50 flex items-center justify-center relative overflow-hidden shrink-0">
-                        {product.gambar_url ? (
-                          <Image
-                            src={product.gambar_url}
-                            alt={product.nama}
-                            fill
-                            unoptimized
-                            className="object-contain p-1.5"
-                          />
-                        ) : (
-                          <span className="text-[10px] text-gray-300">
-                            No Image
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="min-w-0">
-                        <p className="text-xs sm:text-sm font-bold text-gray-900 truncate">
-                          {product.nama}
-                        </p>
-                        <span className="inline-flex items-center gap-1 mt-1 px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200/70 text-amber-700 text-[10px] font-semibold">
-                          <Tag className="w-2.5 h-2.5" />
-                          {getCategoryName(product.category_id)}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="md:col-span-2 flex justify-between md:justify-center items-center text-xs sm:text-sm pl-8 md:pl-0">
-                      <span className="md:hidden text-gray-400">Harga:</span>
-                      <div className="text-right md:text-center">
-                        <span className="block font-semibold text-gray-800">
-                          {formatRupiah(product.harga)}
-                        </span>
-                        {product.harga_modal > 0 && (
-                          <span className="block text-[10px] text-gray-400">
-                            Modal: {formatRupiah(product.harga_modal)}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="md:col-span-2 flex justify-between md:justify-center items-center text-xs sm:text-sm pl-8 md:pl-0">
-                      <span className="md:hidden text-gray-400">Stok:</span>
-                      <span
-                        className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
-                          product.stok > 10
-                            ? "bg-[#b6ddb9]/45 text-emerald-800"
-                            : "bg-red-50 text-red-600"
-                        }`}
-                      >
-                        {product.stok}
-                      </span>
-                    </div>
-
-                    <div className="md:col-span-2 flex items-center justify-end md:justify-center gap-2 pt-2 md:pt-0 border-t md:border-t-0 border-gray-100">
-                      <button
-                        type="button"
-                        onClick={() => openEditProductModal(product)}
-                        className="inline-flex items-center gap-1.5 px-5 py-1.5 rounded-lg bg-yellow-400 hover:bg-yellow-500 text-white font-bold text-xs transition cursor-pointer shadow-2xs"
-                      >
-                        <Pencil className="w-3 h-3" />
-                        <span>Edit</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setDeleteTarget({ type: "single", product })
+                        checked={isAllAvailableSelected}
+                        onChange={() =>
+                          toggleSelectGroup(
+                            availableProducts,
+                            isAllAvailableSelected
+                          )
                         }
-                        aria-label={`Hapus ${product.nama}`}
-                        className="w-8 h-8 rounded-lg border border-red-200 bg-red-50/60 hover:bg-red-500 text-red-500 hover:text-white flex items-center justify-center transition cursor-pointer"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                        aria-label="Pilih semua produk tersedia"
+                        className="w-4 h-4 rounded border-gray-300 text-yellow-400 focus:ring-yellow-400 cursor-pointer"
+                      />
                     </div>
+                    <div className="col-span-5">Nama Produk</div>
+                    <div className="col-span-2 text-center">Harga</div>
+                    <div className="col-span-2 text-center">Stok</div>
+                    <div className="col-span-2 text-center">Aksi</div>
                   </div>
-                );
-              })}
+
+                  {availableProducts.length === 0 ? (
+                    <div className="bg-white rounded-2xl border border-gray-200/80 p-10 flex flex-col items-center justify-center text-center">
+                      <Package className="w-9 h-9 text-gray-300 mb-2" />
+                      <p className="text-sm font-semibold text-gray-600">
+                        Tidak ada produk tersedia
+                      </p>
+                      <p className="text-xs text-gray-400 mt-1">
+                        Semua produk pada filter ini sedang habis atau belum
+                        ditambahkan.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {availableProducts.map(renderProductRow)}
+                    </div>
+                  )}
+                </section>
+              )}
+
+              {/* TABEL 2 (TERPISAH): STOK HABIS */}
+              {stockTableFilter !== "TERSEDIA" && (
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between px-1">
+                    <div className="flex items-center gap-2">
+                      <span className="w-2.5 h-2.5 rounded-full bg-red-500" />
+                      <h2 className="text-sm sm:text-base font-extrabold text-red-700">
+                        Stok Habis ({outOfStockProducts.length})
+                      </h2>
+                    </div>
+                    {outOfStockProducts.length > 0 && (
+                      <span className="text-[11px] font-bold text-red-600 bg-red-50 border border-red-200 px-3 py-0.5 rounded-full">
+                        Perlu Restock
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="hidden md:grid grid-cols-12 items-center bg-red-50/70 rounded-2xl border border-red-200/80 px-5 py-3.5 text-xs sm:text-sm font-bold text-red-900 shadow-2xs">
+                    <div className="col-span-1 flex items-center">
+                      <input
+                        type="checkbox"
+                        checked={isAllOutOfStockSelected}
+                        onChange={() =>
+                          toggleSelectGroup(
+                            outOfStockProducts,
+                            isAllOutOfStockSelected
+                          )
+                        }
+                        aria-label="Pilih semua produk stok habis"
+                        className="w-4 h-4 rounded border-red-300 text-red-500 focus:ring-red-400 cursor-pointer"
+                      />
+                    </div>
+                    <div className="col-span-5">Nama Produk</div>
+                    <div className="col-span-2 text-center">Harga</div>
+                    <div className="col-span-2 text-center">Stok</div>
+                    <div className="col-span-2 text-center">Aksi</div>
+                  </div>
+
+                  {outOfStockProducts.length === 0 ? (
+                    <div className="bg-white rounded-2xl border border-gray-200/80 p-8 flex flex-col items-center justify-center text-center">
+                      <PackageCheck className="w-8 h-8 text-emerald-400 mb-1.5" />
+                      <p className="text-xs sm:text-sm font-semibold text-gray-600">
+                        Tidak ada produk yang stoknya habis
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {outOfStockProducts.map(renderProductRow)}
+                    </div>
+                  )}
+                </section>
+              )}
             </div>
           )}
         </main>
@@ -1084,7 +1255,6 @@ export default function AdminKategoriProdukPage() {
                 </div>
               )}
 
-              {/* Form Tambah Kategori Baru */}
               <form onSubmit={handleAddCategory} className="space-y-3 mb-5">
                 <label className="flex items-center gap-3.5 p-3 rounded-xl border border-dashed border-amber-300 bg-amber-50/30 hover:bg-amber-50/60 cursor-pointer transition">
                   <div className="w-14 h-14 rounded-full bg-white border border-gray-200 flex items-center justify-center relative overflow-hidden shrink-0">
@@ -1137,7 +1307,6 @@ export default function AdminKategoriProdukPage() {
                 </div>
               </form>
 
-              {/* Daftar Kategori: Edit Inline (Pensil) & Direct Upload Foto (Kamera) */}
               <div>
                 <p className="text-xs font-bold text-gray-700 mb-2">
                   Daftar Kategori ({categories.length})
@@ -1162,7 +1331,6 @@ export default function AdminKategoriProdukPage() {
                               : "bg-amber-50/50 border-amber-100"
                           }`}
                         >
-                          {/* Avatar Kategori + Nama / Input Inline */}
                           <div className="flex items-center gap-2.5 min-w-0 flex-1">
                             <div className="w-9 h-9 rounded-full bg-white border border-amber-200/80 flex items-center justify-center relative overflow-hidden shrink-0">
                               {isUploadingThisRow ? (
@@ -1207,7 +1375,6 @@ export default function AdminKategoriProdukPage() {
                             )}
                           </div>
 
-                          {/* Tombol Aksi per Baris */}
                           <div className="flex items-center gap-1 shrink-0">
                             {isInlineEditing ? (
                               <>
@@ -1238,7 +1405,6 @@ export default function AdminKategoriProdukPage() {
                               </>
                             ) : (
                               <>
-                                {/* Pensil: Edit nama langsung di dalam baris */}
                                 <button
                                   type="button"
                                   onClick={() => startInlineEdit(cat)}
@@ -1249,7 +1415,6 @@ export default function AdminKategoriProdukPage() {
                                   <Pencil className="w-3.5 h-3.5" />
                                 </button>
 
-                                {/* Kamera: Klik langsung pilih & upload foto */}
                                 <label
                                   aria-label={`Ubah foto kategori ${cat.nama}`}
                                   title="Upload foto kategori"
@@ -1271,7 +1436,6 @@ export default function AdminKategoriProdukPage() {
                                   />
                                 </label>
 
-                                {/* Hapus Kategori */}
                                 <button
                                   type="button"
                                   onClick={() => handleDeleteCategory(cat.id)}

@@ -14,35 +14,18 @@ import {
 import { supabase } from "@/lib/supabase";
 import { useCart } from "@/context/CartContext";
 
-interface StoredCartItem {
-  qty?: number;
-}
-
 export default function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
-  const { isAdmin } = useCart();
+  const { isAdmin, totalItems: cartCount } = useCart();
 
   const [searchText, setSearchText] = useState("");
-  const [cartCount, setCartCount] = useState(0);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
 
-    const readCartCount = () => {
-      try {
-        const raw = localStorage.getItem("warungin_cart");
-        const items: StoredCartItem[] = raw ? JSON.parse(raw) : [];
-        const total = items.reduce((sum, item) => sum + (item.qty || 1), 0);
-        if (isMounted) setCartCount(total);
-      } catch {
-        if (isMounted) setCartCount(0);
-      }
-    };
-
     const checkSession = async () => {
-      readCartCount();
       const {
         data: { user },
       } = await supabase.auth.getUser();
@@ -61,14 +44,9 @@ export default function Navbar() {
       }
     });
 
-    window.addEventListener("cartUpdated", readCartCount);
-    window.addEventListener("storage", readCartCount);
-
     return () => {
       isMounted = false;
       subscription.unsubscribe();
-      window.removeEventListener("cartUpdated", readCartCount);
-      window.removeEventListener("storage", readCartCount);
     };
   }, []);
 

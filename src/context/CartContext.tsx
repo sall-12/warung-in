@@ -9,6 +9,8 @@ import {
   ReactNode,
 } from "react";
 import { supabase } from "@/lib/supabase";
+import { isAdminUser } from "@/lib/auth";
+import { CART_STORAGE_KEY } from "@/lib/cartStorage";
 
 interface CartItem {
   id: string | number;
@@ -42,7 +44,6 @@ interface CartContextType {
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
 
-const CART_STORAGE_KEY = "warungin_cart";
 const SERVER_CART_SNAPSHOT: CartItem[] = [];
 
 let cachedCartRaw: string | null = null;
@@ -160,16 +161,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
       if (!isMounted) return;
 
-      const roleValue = String(
-        profile?.role ||
-          user.user_metadata?.role ||
-          user.app_metadata?.role ||
-          ""
-      )
-        .trim()
-        .toLowerCase();
-
-      const adminStatus = roleValue === "admin";
+      const adminStatus = isAdminUser(user, profile?.role);
       setIsAdmin(adminStatus);
 
       if (adminStatus) {

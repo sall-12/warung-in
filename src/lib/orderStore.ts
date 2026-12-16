@@ -120,6 +120,18 @@ function notifyOrdersChanged() {
   }
 }
 
+function updateCachedOrder(
+  orderId: string,
+  patch: Partial<SharedOrder> | ((order: SharedOrder) => Partial<SharedOrder>)
+): void {
+  cachedOrders = cachedOrders.map((o) =>
+    o.id === orderId
+      ? { ...o, ...(typeof patch === "function" ? patch(o) : patch) }
+      : o
+  );
+  notifyOrdersChanged();
+}
+
 export function getServerOrdersSnapshot(): SharedOrder[] {
   return SERVER_ORDERS_SNAPSHOT;
 }
@@ -321,18 +333,12 @@ export async function updateOrderAdminStatus(
     throw new Error("Gagal memperbarui status pesanan: " + error.message);
   }
 
-  cachedOrders = cachedOrders.map((o) =>
-    o.id === orderId
-      ? {
-          ...o,
-          adminStatus: nextStatus,
-          buyerStatus: nextBuyerStatus,
-          alasanPenolakan:
-            nextStatus === "Dikonfirmasi" ? undefined : o.alasanPenolakan,
-        }
-      : o
-  );
-  notifyOrdersChanged();
+  updateCachedOrder(orderId, (o) => ({
+    adminStatus: nextStatus,
+    buyerStatus: nextBuyerStatus,
+    alasanPenolakan:
+      nextStatus === "Dikonfirmasi" ? undefined : o.alasanPenolakan,
+  }));
 
   await refreshOrders(scope);
 }
@@ -354,17 +360,11 @@ export async function rejectOrderPayment(
     throw new Error("Gagal menolak bukti pembayaran: " + error.message);
   }
 
-  cachedOrders = cachedOrders.map((o) =>
-    o.id === orderId
-      ? {
-          ...o,
-          adminStatus: "Bukti Ditolak",
-          buyerStatus: "Bukti Ditolak",
-          alasanPenolakan: reason,
-        }
-      : o
-  );
-  notifyOrdersChanged();
+  updateCachedOrder(orderId, {
+    adminStatus: "Bukti Ditolak",
+    buyerStatus: "Bukti Ditolak",
+    alasanPenolakan: reason,
+  });
 
   await refreshOrders("all");
 }
@@ -387,18 +387,12 @@ export async function reuploadOrderProof(
     throw new Error("Gagal mengunggah ulang bukti: " + error.message);
   }
 
-  cachedOrders = cachedOrders.map((o) =>
-    o.id === orderId
-      ? {
-          ...o,
-          buktiTransferUrl: newProofUrl,
-          adminStatus: "Pesanan Masuk",
-          buyerStatus: "Menunggu Konfirmasi",
-          alasanPenolakan: undefined,
-        }
-      : o
-  );
-  notifyOrdersChanged();
+  updateCachedOrder(orderId, {
+    buktiTransferUrl: newProofUrl,
+    adminStatus: "Pesanan Masuk",
+    buyerStatus: "Menunggu Konfirmasi",
+    alasanPenolakan: undefined,
+  });
 
   await refreshOrders("user");
 }
@@ -439,17 +433,11 @@ export async function markOrderAsFailed(
     );
   }
 
-  cachedOrders = cachedOrders.map((o) =>
-    o.id === orderId
-      ? {
-          ...o,
-          adminStatus: "Gagal",
-          buyerStatus: "Gagal",
-          alasanGagal: reason,
-        }
-      : o
-  );
-  notifyOrdersChanged();
+  updateCachedOrder(orderId, {
+    adminStatus: "Gagal",
+    buyerStatus: "Gagal",
+    alasanGagal: reason,
+  });
 
   await refreshOrders("all");
 }
@@ -519,17 +507,11 @@ export async function cancelOrderByBuyer(
       )
   );
 
-  cachedOrders = cachedOrders.map((o) =>
-    o.id === orderId
-      ? {
-          ...o,
-          adminStatus: "Gagal",
-          buyerStatus: "Gagal",
-          alasanGagal: formattedReason,
-        }
-      : o
-  );
-  notifyOrdersChanged();
+  updateCachedOrder(orderId, {
+    adminStatus: "Gagal",
+    buyerStatus: "Gagal",
+    alasanGagal: formattedReason,
+  });
 
   await refreshOrders("user");
 }

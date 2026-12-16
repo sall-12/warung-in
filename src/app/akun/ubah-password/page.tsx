@@ -1,16 +1,12 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState } from "react";
 import Link from "next/link";
-import {
-  ChevronLeft,
-  Lock,
-  Eye,
-  EyeOff,
-  X,
-  Check,
-} from "lucide-react";
+import { ChevronLeft, Lock, Eye, EyeOff, Check } from "lucide-react";
 import LoadingPopup from "@/components/LoadingPopup";
+import OtpVerificationModal from "@/components/OtpVerificationModal";
+import PasswordChangedModal from "@/components/PasswordChangedModal";
+import { delay } from "@/lib/timing";
 
 export default function UbahPasswordPage() {
   const [step, setStep] = useState<"verify-current" | "new-password">(
@@ -25,18 +21,7 @@ export default function UbahPasswordPage() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
-  // State Pop-Up Kode 6 Digit
   const [isOtpOpen, setIsOtpOpen] = useState(false);
-  const [otpDigits, setOtpDigits] = useState<string[]>([
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-  ]);
-  const [resendTimer, setResendTimer] = useState(30);
-  const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
 
   // State Loading & Sukses
   const [isLoading, setIsLoading] = useState(false);
@@ -48,14 +33,6 @@ export default function UbahPasswordPage() {
 
   const maskedEmail = "faishalt******@gmail.com";
 
-  useEffect(() => {
-    if (!isOtpOpen || resendTimer <= 0) return;
-    const timer = setInterval(() => {
-      setResendTimer((prev) => (prev > 0 ? prev - 1 : 0));
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [isOtpOpen, resendTimer]);
-
   const triggerOtpVerification = async () => {
     setErrorMsg("");
     setLoadingText({
@@ -63,16 +40,10 @@ export default function UbahPasswordPage() {
       subtitle: `Kode 6 digit sedang dikirim ke ${maskedEmail}`,
     });
     setIsLoading(true);
-    await new Promise((resolve) => setTimeout(resolve, 900));
+    await delay(900);
     setIsLoading(false);
 
-    setOtpDigits(["", "", "", "", "", ""]);
-    setResendTimer(30);
     setIsOtpOpen(true);
-
-    setTimeout(() => {
-      inputRefs.current[0]?.focus();
-    }, 100);
   };
 
   const handleCurrentPasswordSubmit = (e: React.FormEvent) => {
@@ -81,61 +52,14 @@ export default function UbahPasswordPage() {
     triggerOtpVerification();
   };
 
-  const handleOtpChange = (index: number, value: string) => {
-    const digit = value.replace(/\D/g, "").slice(-1);
-    const updated = [...otpDigits];
-    updated[index] = digit;
-    setOtpDigits(updated);
-
-    if (digit && index < 5) {
-      inputRefs.current[index + 1]?.focus();
-    }
-  };
-
-  const handleOtpKeyDown = (
-    index: number,
-    e: React.KeyboardEvent<HTMLInputElement>
-  ) => {
-    if (e.key === "Backspace" && !otpDigits[index] && index > 0) {
-      inputRefs.current[index - 1]?.focus();
-    } else if (e.key === "ArrowLeft" && index > 0) {
-      inputRefs.current[index - 1]?.focus();
-    } else if (e.key === "ArrowRight" && index < 5) {
-      inputRefs.current[index + 1]?.focus();
-    }
-  };
-
-  const handleOtpPaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
-    e.preventDefault();
-    const pasted = e.clipboardData
-      .getData("text")
-      .replace(/\D/g, "")
-      .slice(0, 6);
-    if (!pasted) return;
-
-    const updated = ["", "", "", "", "", ""];
-    pasted.split("").forEach((char, idx) => {
-      updated[idx] = char;
-    });
-    setOtpDigits(updated);
-
-    const nextFocusIndex = Math.min(pasted.length, 5);
-    inputRefs.current[nextFocusIndex]?.focus();
-  };
-
-  const isOtpComplete = otpDigits.every((d) => d !== "");
-
-  const handleVerifyOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!isOtpComplete) return;
-
+  const handleVerifyOtp = async () => {
     setIsOtpOpen(false);
     setLoadingText({
       title: "Memverifikasi Kode...",
       subtitle: "Mohon tunggu sebentar, kode sedang diperiksa.",
     });
     setIsLoading(true);
-    await new Promise((resolve) => setTimeout(resolve, 900));
+    await delay(900);
     setIsLoading(false);
 
     setStep("new-password");
@@ -158,7 +82,7 @@ export default function UbahPasswordPage() {
       subtitle: "Sedang memperbarui keamanan akun Anda.",
     });
     setIsLoading(true);
-    await new Promise((resolve) => setTimeout(resolve, 1000));
+    await delay(1000);
     setIsLoading(false);
 
     setIsSuccessOpen(true);
@@ -176,7 +100,6 @@ export default function UbahPasswordPage() {
             <span className="w-7 h-7 rounded-full bg-white border border-gray-200 group-hover:border-yellow-400 group-hover:bg-yellow-50 flex items-center justify-center shadow-2xs transition">
               <ChevronLeft className="w-4 h-4 text-gray-700 group-hover:text-amber-600" />
             </span>
-            
           </Link>
 
           <span className="hidden md:block h-5 w-px bg-gray-300" />
@@ -272,7 +195,7 @@ export default function UbahPasswordPage() {
                       required
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
-                      placeholder="Minimal 6 karakter"
+                      placeholder="Minimal 8 karakter"
                       className="w-full bg-gray-50/70 focus:bg-white border border-gray-300 focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 rounded-xl py-3.5 pl-11 pr-11 text-xs sm:text-sm text-gray-900 focus:outline-none transition"
                     />
                     <button
@@ -345,87 +268,12 @@ export default function UbahPasswordPage() {
         </div>
       </main>
 
-      {/* Pop-Up Masukan Kode 6 Digit */}
       {isOtpOpen && (
-        <div
-          onClick={() => setIsOtpOpen(false)}
-          className="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-3xl max-w-lg w-full overflow-hidden shadow-2xl border border-gray-100 relative"
-          >
-            <div className="h-1.5 bg-gradient-to-r from-yellow-400 via-amber-400 to-emerald-400" />
-
-            <div className="p-7 sm:p-9">
-              <button
-                type="button"
-                onClick={() => setIsOtpOpen(false)}
-                aria-label="Tutup"
-                className="absolute top-5 right-5 text-gray-400 hover:text-gray-700 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-
-              <h3 className="text-lg sm:text-xl font-bold text-gray-900 mb-1.5">
-                Masukan Kode
-              </h3>
-              <p className="text-xs sm:text-sm text-gray-500 leading-relaxed mb-7">
-                Masukkan kode 6 digit yang dikirim di email{" "}
-                <span className="font-semibold text-gray-700">
-                  {maskedEmail}
-                </span>
-              </p>
-
-              <form onSubmit={handleVerifyOtp}>
-                <div className="grid grid-cols-6 gap-2.5 sm:gap-3.5 mb-6">
-                  {otpDigits.map((digit, index) => (
-                    <input
-                      key={index}
-                      ref={(el) => {
-                        inputRefs.current[index] = el;
-                      }}
-                      type="text"
-                      inputMode="numeric"
-                      maxLength={1}
-                      value={digit}
-                      onChange={(e) => handleOtpChange(index, e.target.value)}
-                      onKeyDown={(e) => handleOtpKeyDown(index, e)}
-                      onPaste={handleOtpPaste}
-                      aria-label={`Digit ke-${index + 1}`}
-                      className="w-full h-14 sm:h-16 text-center text-xl sm:text-2xl font-extrabold text-gray-900 bg-[#dce1e7]/70 focus:bg-white border-2 border-transparent focus:border-yellow-400 rounded-2xl focus:outline-none transition"
-                    />
-                  ))}
-                </div>
-
-                <div className="text-center text-xs sm:text-sm text-gray-500 mb-6">
-                  {resendTimer > 0 ? (
-                    <span>
-                      Kirim ulang kode dalam{" "}
-                      <strong className="text-amber-600">{resendTimer}d</strong>
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setResendTimer(30)}
-                      className="font-bold text-amber-600 hover:text-yellow-500 hover:underline cursor-pointer"
-                    >
-                      Kirim Ulang Kode
-                    </button>
-                  )}
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={!isOtpComplete}
-                  className="w-full bg-yellow-400 hover:bg-yellow-500 disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed text-white font-bold text-xs sm:text-sm py-3.5 rounded-full transition shadow-xs cursor-pointer"
-                >
-                  Verifikasi Kode
-                </button>
-              </form>
-            </div>
-          </div>
-        </div>
+        <OtpVerificationModal
+          email={maskedEmail}
+          onClose={() => setIsOtpOpen(false)}
+          onVerified={handleVerifyOtp}
+        />
       )}
 
       {/* Pop-Up Loading */}
@@ -435,35 +283,12 @@ export default function UbahPasswordPage() {
         subtitle={loadingText.subtitle}
       />
 
-      {/* Pop-Up Kata Sandi Berhasil Diubah */}
       {isSuccessOpen && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-sm w-full overflow-hidden shadow-2xl border border-gray-100">
-            <div className="h-2 bg-gradient-to-r from-yellow-400 via-amber-400 to-emerald-400" />
-            <div className="p-8 flex flex-col items-center text-center">
-              <div className="w-16 h-16 rounded-full bg-emerald-50 flex items-center justify-center mb-4">
-                <div className="w-12 h-12 rounded-full bg-gradient-to-br from-emerald-400 to-emerald-600 text-white flex items-center justify-center shadow-md">
-                  <Check className="w-7 h-7 stroke-[3]" />
-                </div>
-              </div>
-
-              <h3 className="text-base sm:text-lg font-extrabold text-gray-900 mb-1.5">
-                Kata Sandi Berhasil Diubah!
-              </h3>
-              <p className="text-xs sm:text-sm text-gray-500 leading-relaxed mb-6">
-                Kata sandi akun Warung.in Anda berhasil diubah. Gunakan kata
-                sandi baru saat masuk berikutnya.
-              </p>
-
-              <Link
-                href="/akun"
-                className="w-full bg-yellow-400 hover:bg-yellow-500 text-white font-bold text-xs sm:text-sm py-3 rounded-full transition text-center"
-              >
-                Kembali ke Pusat Akun
-              </Link>
-            </div>
-          </div>
-        </div>
+        <PasswordChangedModal
+          description="Kata sandi akun Warung.in Anda berhasil diubah. Gunakan kata sandi baru saat masuk berikutnya."
+          ctaHref="/akun"
+          ctaLabel="Kembali ke Pusat Akun"
+        />
       )}
     </div>
   );

@@ -12,12 +12,40 @@ import {
   LogOut,
   User,
   Pencil,
-  X,
-  Check,
-  AlertCircle,
+  type LucideIcon,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import LoadingPopup from "@/components/LoadingPopup";
+import LogoutConfirmModal from "@/components/LogoutConfirmModal";
+import StatusBanner, { type StatusMessage } from "@/components/StatusBanner";
+
+interface AccountMenu {
+  href: string;
+  label: string;
+  description: string;
+  icon: LucideIcon;
+}
+
+const ACCOUNT_MENUS: AccountMenu[] = [
+  {
+    href: "/akun/alamat",
+    label: "Alamat",
+    description: "Atur alamat tujuan pengiriman belanja",
+    icon: MapPin,
+  },
+  {
+    href: "/akun/pesanan",
+    label: "Pesanan Saya",
+    description: "Cek status dan riwayat transaksi Anda",
+    icon: ClipboardList,
+  },
+  {
+    href: "/akun/ubah-password",
+    label: "Ganti Kata Sandi",
+    description: "Perbarui password untuk keamanan akun",
+    icon: Lock,
+  },
+];
 
 export default function AkunPage() {
   const router = useRouter();
@@ -39,10 +67,7 @@ export default function AkunPage() {
     title: "Memproses...",
     subtitle: "Mohon tunggu sebentar.",
   });
-  const [statusMsg, setStatusMsg] = useState<{
-    type: "success" | "error";
-    text: string;
-  } | null>(null);
+  const [statusMsg, setStatusMsg] = useState<StatusMessage | null>(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -297,22 +322,7 @@ export default function AkunPage() {
                   </span>
                 </div>
 
-                {statusMsg && (
-                  <div
-                    className={`mb-4 flex items-center gap-2 rounded-xl px-3.5 py-2.5 text-xs border ${
-                      statusMsg.type === "success"
-                        ? "bg-emerald-50 border-emerald-200 text-emerald-700"
-                        : "bg-red-50 border-red-200 text-red-700"
-                    }`}
-                  >
-                    {statusMsg.type === "success" ? (
-                      <Check className="w-4 h-4 text-emerald-500 shrink-0" />
-                    ) : (
-                      <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
-                    )}
-                    <span>{statusMsg.text}</span>
-                  </div>
-                )}
+                <StatusBanner status={statusMsg} />
 
                 {/* Tampilan Baca vs Form Edit */}
                 {!isEditing ? (
@@ -418,68 +428,32 @@ export default function AkunPage() {
               <ChevronRight className="w-5 h-5 text-gray-400 group-hover:text-gray-700 group-hover:translate-x-0.5 transition" />
             </button>
 
-            {/* 2. Menu: Alamat */}
-            <Link
-              href="/akun/alamat"
-              className={`w-full bg-white rounded-xl px-5 py-4 items-center justify-between shadow-xs border border-gray-100 hover:border-gray-300 hover:bg-gray-50/70 transition cursor-pointer group ${
-                mobileShowProfile ? "hidden md:flex" : "flex"
-              }`}
-            >
-              <div className="flex items-center gap-4">
-                <MapPin className="w-5 h-5 text-gray-600 shrink-0 group-hover:scale-110 transition" />
-                <div className="text-left">
-                  <span className="block text-sm font-bold text-gray-900">
-                    Alamat
-                  </span>
-                  <span className="block text-xs text-gray-500">
-                    Atur alamat tujuan pengiriman belanja
-                  </span>
-                </div>
-              </div>
-              <ChevronRight className="w-5 h-5 text-gray-400 group-hover:text-gray-700 group-hover:translate-x-0.5 transition" />
-            </Link>
-
-            {/* 3. Menu: Pesanan Saya */}
-            <Link
-              href="/akun/pesanan"
-              className={`w-full bg-white rounded-xl px-5 py-4 items-center justify-between shadow-xs border border-gray-100 hover:border-gray-300 hover:bg-gray-50/70 transition cursor-pointer group ${
-                mobileShowProfile ? "hidden md:flex" : "flex"
-              }`}
-            >
-              <div className="flex items-center gap-4">
-                <ClipboardList className="w-5 h-5 text-gray-600 shrink-0 group-hover:scale-110 transition" />
-                <div className="text-left">
-                  <span className="block text-sm font-bold text-gray-900">
-                    Pesanan Saya
-                  </span>
-                  <span className="block text-xs text-gray-500">
-                    Cek status dan riwayat transaksi Anda
-                  </span>
-                </div>
-              </div>
-              <ChevronRight className="w-5 h-5 text-gray-400 group-hover:text-gray-700 group-hover:translate-x-0.5 transition" />
-            </Link>
-
-            {/* 4. Menu: Ganti Kata Sandi */}
-            <Link
-              href="/akun/ubah-password"
-              className={`w-full bg-white rounded-xl px-5 py-4 items-center justify-between shadow-xs border border-gray-100 hover:border-gray-300 hover:bg-gray-50/70 transition cursor-pointer group ${
-                mobileShowProfile ? "hidden md:flex" : "flex"
-              }`}
-            >
-              <div className="flex items-center gap-4">
-                <Lock className="w-5 h-5 text-gray-600 shrink-0 group-hover:scale-110 transition" />
-                <div className="text-left">
-                  <span className="block text-sm font-bold text-gray-900">
-                    Ganti Kata Sandi
-                  </span>
-                  <span className="block text-xs text-gray-500">
-                    Perbarui password untuk keamanan akun
-                  </span>
-                </div>
-              </div>
-              <ChevronRight className="w-5 h-5 text-gray-400 group-hover:text-gray-700 group-hover:translate-x-0.5 transition" />
-            </Link>
+            {/* Menu: Alamat, Pesanan Saya, Ganti Kata Sandi */}
+            {ACCOUNT_MENUS.map((menu) => {
+              const Icon = menu.icon;
+              return (
+                <Link
+                  key={menu.href}
+                  href={menu.href}
+                  className={`w-full bg-white rounded-xl px-5 py-4 items-center justify-between shadow-xs border border-gray-100 hover:border-gray-300 hover:bg-gray-50/70 transition cursor-pointer group ${
+                    mobileShowProfile ? "hidden md:flex" : "flex"
+                  }`}
+                >
+                  <div className="flex items-center gap-4">
+                    <Icon className="w-5 h-5 text-gray-600 shrink-0 group-hover:scale-110 transition" />
+                    <div className="text-left">
+                      <span className="block text-sm font-bold text-gray-900">
+                        {menu.label}
+                      </span>
+                      <span className="block text-xs text-gray-500">
+                        {menu.description}
+                      </span>
+                    </div>
+                  </div>
+                  <ChevronRight className="w-5 h-5 text-gray-400 group-hover:text-gray-700 group-hover:translate-x-0.5 transition" />
+                </Link>
+              );
+            })}
 
             {/* 5. Menu: Log Out */}
             <button
@@ -506,51 +480,12 @@ export default function AkunPage() {
         </div>
       </main>
 
-      {/* Modal Konfirmasi Log Out */}
-      {isLogoutOpen && (
-        <div
-          onClick={() => setIsLogoutOpen(false)}
-          className="fixed inset-0 bg-black/45 z-50 flex items-center justify-center p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-2xl max-w-md w-full p-6 shadow-lg relative text-center"
-          >
-            <button
-              type="button"
-              onClick={() => setIsLogoutOpen(false)}
-              aria-label="Tutup"
-              className="absolute top-4 right-4 text-gray-400 hover:text-gray-700 cursor-pointer"
-            >
-              <X className="w-5 h-5" />
-            </button>
-
-            <h3 className="text-base font-bold text-gray-900 mb-2">
-              Keluar dari Akun?
-            </h3>
-            <p className="text-xs sm:text-sm text-gray-500 mb-6">
-              Anda perlu masuk kembali untuk melihat keranjang dan riwayat
-              pesanan.
-            </p>
-            <div className="flex gap-3">
-              <button
-                type="button"
-                onClick={() => setIsLogoutOpen(false)}
-                className="flex-1 border border-gray-300 text-gray-700 font-semibold text-sm py-2 rounded-full hover:bg-gray-50 transition cursor-pointer"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="flex-1 bg-red-500 hover:bg-red-600 text-white font-bold text-sm py-2 rounded-full transition flex items-center justify-center cursor-pointer"
-              >
-                Log Out
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <LogoutConfirmModal
+        isOpen={isLogoutOpen}
+        description="Anda perlu masuk kembali untuk melihat keranjang dan riwayat pesanan."
+        onCancel={() => setIsLogoutOpen(false)}
+        onConfirm={handleLogout}
+      />
 
       <LoadingPopup
         isOpen={isLoading}

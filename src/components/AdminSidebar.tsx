@@ -13,9 +13,11 @@ import {
   LogOut,
   Menu,
   X,
+  type LucideIcon,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import LoadingPopup from "@/components/LoadingPopup";
+import LogoutConfirmModal from "@/components/LogoutConfirmModal";
 
 const MAIN_MENUS = [
   { label: "Beranda", href: "/", icon: Home },
@@ -23,6 +25,39 @@ const MAIN_MENUS = [
   { label: "Kategori", href: "/admin/kategori", icon: Layers },
   { label: "Pencatatan", href: "/admin/pencatatan", icon: CreditCard },
 ];
+
+interface SidebarLinkProps {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+  active: boolean;
+  onClick?: () => void;
+}
+
+function SidebarLink({
+  href,
+  label,
+  icon: Icon,
+  active,
+  onClick,
+}: SidebarLinkProps) {
+  return (
+    <Link
+      href={href}
+      onClick={onClick}
+      className={`flex items-center gap-3 px-4 py-2.5 rounded-xl text-xs sm:text-sm transition ${
+        active
+          ? "bg-yellow-50 border border-yellow-300 text-amber-800 font-bold"
+          : "text-gray-600 hover:bg-gray-50 hover:text-gray-900 font-medium"
+      }`}
+    >
+      <Icon
+        className={`w-4 h-4 ${active ? "text-amber-500" : "text-gray-400"}`}
+      />
+      <span>{label}</span>
+    </Link>
+  );
+}
 
 export default function AdminSidebar() {
   const pathname = usePathname();
@@ -32,11 +67,6 @@ export default function AdminSidebar() {
   const [isLogoutOpen, setIsLogoutOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
-  const isActiveRoute = (href: string) => {
-    if (href === "/") return pathname === "/";
-    return pathname === href;
-  };
-
   const handleLogout = async () => {
     setIsLogoutOpen(false);
     setIsMobileMenuOpen(false);
@@ -44,6 +74,13 @@ export default function AdminSidebar() {
     await supabase.auth.signOut();
     router.replace("/login");
   };
+
+  const openLogoutModal = () => {
+    setIsMobileMenuOpen(false);
+    setIsLogoutOpen(true);
+  };
+
+  const closeMobileMenu = () => setIsMobileMenuOpen(false);
 
   return (
     <>
@@ -54,7 +91,7 @@ export default function AdminSidebar() {
             <div className="flex items-center gap-2">
               <Link
                 href="/admin"
-                onClick={() => setIsMobileMenuOpen(false)}
+                onClick={closeMobileMenu}
                 className="flex items-center"
               >
                 <Image
@@ -96,57 +133,30 @@ export default function AdminSidebar() {
           {/* Dropdown Navigasi Lengkap Khusus Mobile */}
           {isMobileMenuOpen && (
             <nav className="md:hidden px-4 py-3 bg-white border-b border-gray-100 space-y-1.5">
-              {MAIN_MENUS.map((item) => {
-                const Icon = item.icon;
-                const active = isActiveRoute(item.href);
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    onClick={() => setIsMobileMenuOpen(false)}
-                    className={`flex items-center gap-3 px-4 py-2.5 rounded-xl text-xs sm:text-sm transition ${
-                      active
-                        ? "bg-yellow-50 border border-yellow-300 text-amber-800 font-bold"
-                        : "text-gray-600 hover:bg-gray-50 hover:text-gray-900 font-medium"
-                    }`}
-                  >
-                    <Icon
-                      className={`w-4 h-4 ${
-                        active ? "text-amber-500" : "text-gray-400"
-                      }`}
-                    />
-                    <span>{item.label}</span>
-                  </Link>
-                );
-              })}
+              {MAIN_MENUS.map((item) => (
+                <SidebarLink
+                  key={item.href}
+                  href={item.href}
+                  label={item.label}
+                  icon={item.icon}
+                  active={pathname === item.href}
+                  onClick={closeMobileMenu}
+                />
+              ))}
 
               <div className="my-2 border-t border-gray-100" />
 
-              <Link
+              <SidebarLink
                 href="/admin/setting"
-                onClick={() => setIsMobileMenuOpen(false)}
-                className={`flex items-center gap-3 px-4 py-2.5 rounded-xl text-xs sm:text-sm transition ${
-                  pathname === "/admin/setting"
-                    ? "bg-yellow-50 border border-yellow-300 text-amber-800 font-bold"
-                    : "text-gray-600 hover:bg-gray-50 hover:text-gray-900 font-medium"
-                }`}
-              >
-                <Settings
-                  className={`w-4 h-4 ${
-                    pathname === "/admin/setting"
-                      ? "text-amber-500"
-                      : "text-gray-400"
-                  }`}
-                />
-                <span>Setting</span>
-              </Link>
+                label="Setting"
+                icon={Settings}
+                active={pathname === "/admin/setting"}
+                onClick={closeMobileMenu}
+              />
 
               <button
                 type="button"
-                onClick={() => {
-                  setIsMobileMenuOpen(false);
-                  setIsLogoutOpen(true);
-                }}
+                onClick={openLogoutModal}
                 className="w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-red-600 hover:bg-red-50 font-semibold text-xs sm:text-sm transition cursor-pointer text-left"
               >
                 <LogOut className="w-4 h-4" />
@@ -157,55 +167,31 @@ export default function AdminSidebar() {
 
           {/* Menu Utama Desktop */}
           <nav className="hidden md:flex flex-col gap-2 p-4">
-            {MAIN_MENUS.map((item) => {
-              const Icon = item.icon;
-              const active = isActiveRoute(item.href);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm transition ${
-                    active
-                      ? "bg-yellow-50 border border-yellow-300 text-amber-800 font-bold"
-                      : "text-gray-600 hover:bg-gray-50 hover:text-gray-900 font-medium"
-                  }`}
-                >
-                  <Icon
-                    className={`w-4 h-4 ${
-                      active ? "text-amber-500" : "text-gray-400"
-                    }`}
-                  />
-                  <span>{item.label}</span>
-                </Link>
-              );
-            })}
+            {MAIN_MENUS.map((item) => (
+              <SidebarLink
+                key={item.href}
+                href={item.href}
+                label={item.label}
+                icon={item.icon}
+                active={pathname === item.href}
+              />
+            ))}
           </nav>
         </div>
 
         {/* Menu Bawah Sidebar Desktop */}
         <div className="hidden md:flex flex-col gap-1.5 p-4 border-t border-gray-100">
-          <Link
+          <SidebarLink
             href="/admin/setting"
-            className={`flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm transition ${
-              pathname === "/admin/setting"
-                ? "bg-yellow-50 border border-yellow-300 text-amber-800 font-bold"
-                : "text-gray-600 hover:bg-gray-50 hover:text-gray-900 font-medium"
-            }`}
-          >
-            <Settings
-              className={`w-4 h-4 ${
-                pathname === "/admin/setting"
-                  ? "text-amber-500"
-                  : "text-gray-400"
-              }`}
-            />
-            <span>Setting</span>
-          </Link>
+            label="Setting"
+            icon={Settings}
+            active={pathname === "/admin/setting"}
+          />
 
           <button
             type="button"
             onClick={() => setIsLogoutOpen(true)}
-            className="w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-red-600 hover:bg-red-50 font-semibold text-sm transition cursor-pointer text-left"
+            className="w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-red-600 hover:bg-red-50 font-semibold text-xs sm:text-sm transition cursor-pointer text-left"
           >
             <LogOut className="w-4 h-4" />
             <span>Log Out</span>
@@ -213,50 +199,12 @@ export default function AdminSidebar() {
         </div>
       </aside>
 
-      {/* Modal Konfirmasi Log Out */}
-      {isLogoutOpen && (
-        <div
-          onClick={() => setIsLogoutOpen(false)}
-          className="fixed inset-0 bg-black/45 z-50 flex items-center justify-center p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-2xl max-w-md w-full p-6 shadow-lg relative text-center"
-          >
-            <button
-              type="button"
-              onClick={() => setIsLogoutOpen(false)}
-              aria-label="Tutup"
-              className="absolute top-4 right-4 text-gray-400 hover:text-gray-700 cursor-pointer"
-            >
-              <X className="w-5 h-5" />
-            </button>
-
-            <h3 className="text-base font-bold text-gray-900 mb-2">
-              Keluar dari Akun?
-            </h3>
-            <p className="text-xs sm:text-sm text-gray-500 mb-6">
-              Anda perlu masuk kembali untuk mengakses halaman admin Warung.in.
-            </p>
-            <div className="flex gap-3">
-              <button
-                type="button"
-                onClick={() => setIsLogoutOpen(false)}
-                className="flex-1 border border-gray-300 text-gray-700 font-semibold text-sm py-2 rounded-full hover:bg-gray-50 transition cursor-pointer"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="flex-1 bg-red-500 hover:bg-red-600 text-white font-bold text-sm py-2 rounded-full transition flex items-center justify-center cursor-pointer"
-              >
-                Log Out
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <LogoutConfirmModal
+        isOpen={isLogoutOpen}
+        description="Anda perlu masuk kembali untuk mengakses halaman admin Warung.in."
+        onCancel={() => setIsLogoutOpen(false)}
+        onConfirm={handleLogout}
+      />
 
       <LoadingPopup
         isOpen={isLoggingOut}

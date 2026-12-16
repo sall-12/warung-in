@@ -24,6 +24,7 @@ import {
   getServerOrdersSnapshot,
   subscribeOrders,
 } from "@/lib/orderStore";
+import { NAMA_BULAN } from "@/lib/date";
 
 type TipeTransaksi = "penjualan" | "pengeluaran";
 
@@ -37,21 +38,6 @@ interface TransaksiItem {
   waktu: string;
   catatan?: string;
 }
-
-const NAMA_BULAN = [
-  "Januari",
-  "Februari",
-  "Maret",
-  "April",
-  "Mei",
-  "Juni",
-  "Juli",
-  "Agustus",
-  "September",
-  "Oktober",
-  "November",
-  "Desember",
-];
 
 const SARAN_PENGELUARAN = [
   "Beli Plastik Kemasan",

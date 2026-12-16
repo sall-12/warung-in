@@ -41,9 +41,9 @@ export default function LoadingPopup({
           <p className="text-xs text-gray-500 mt-1 leading-relaxed">
             {subtitle}
           </p>
-        )} 
+        )}
       </div>
     </div>,
     document.body
   );
-}    
+}

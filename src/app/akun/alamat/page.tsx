@@ -13,6 +13,7 @@ import {
   Check,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { resolveProfileContact } from "@/lib/auth";
 import LoadingPopup from "@/components/LoadingPopup";
 import {
   UserAddress,
@@ -76,23 +77,11 @@ export default function AkunAlamatPage() {
 
       if (!isMounted) return;
 
-      const resolvedName =
-        profile?.nama ||
-        profile?.full_name ||
-        user.user_metadata?.nama ||
-        user.user_metadata?.full_name ||
-        user.email?.split("@")[0] ||
-        "";
-
-      const resolvedPhone =
-        profile?.no_hp ||
-        profile?.phone ||
-        profile?.telepon ||
-        user.user_metadata?.no_hp ||
-        "";
-
-      const resolvedAlamat =
-        profile?.alamat || profile?.alamat_lengkap || "";
+      const {
+        nama: resolvedName,
+        noHp: resolvedPhone,
+        alamat: resolvedAlamat,
+      } = resolveProfileContact(profile, user);
 
       setUserId(user.id);
       setDefaultName(resolvedName);

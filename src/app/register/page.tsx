@@ -15,6 +15,7 @@ import {
   ChevronLeft,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { getSafeRedirectPath } from "@/lib/auth";
 import LoadingPopup from "@/components/LoadingPopup";
 
 export default function RegisterPage() {
@@ -74,12 +75,11 @@ export default function RegisterPage() {
       return;
     }
 
-    const params = new URLSearchParams(window.location.search);
-    const redirectTo = params.get("redirect");
+    const redirectTo = getSafeRedirectPath("");
 
     // Jika sesi langsung aktif (tanpa perlu konfirmasi email), langsung masuk
     if (data.session) {
-      if (redirectTo && redirectTo.startsWith("/")) {
+      if (redirectTo) {
         router.replace(redirectTo);
       } else {
         router.replace("/");

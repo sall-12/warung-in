@@ -9,9 +9,6 @@ import {
   ClipboardList,
   MapPin,
   Truck,
-  Banknote,
-  QrCode,
-  Building2,
   AlertTriangle,
   Ban,
   Check,
@@ -22,6 +19,9 @@ import {
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import LoadingPopup from "@/components/LoadingPopup";
+import PaymentMethodTag from "@/components/PaymentMethodTag";
+import { formatRupiah } from "@/lib/format";
+import { uploadTransferProof } from "@/lib/storage";
 import {
   SharedOrder,
   BuyerOrderStatus,
@@ -51,27 +51,6 @@ const ALASAN_BATAL_PEMBELI = [
   "Ingin menambah atau mengurangi produk",
   "Berubah pikiran",
 ];
-
-async function uploadReuploadProofFile(
-  file: File,
-  orderId: string
-): Promise<string> {
-  const ext = file.name.split(".").pop() || "jpg";
-  const filePath = `bukti-tf/${orderId.toLowerCase()}-reupload.${ext}`;
-
-  const { error: uploadErr } = await supabase.storage
-    .from("produk")
-    .upload(filePath, file, { upsert: true });
-
-  if (uploadErr) {
-    throw new Error(
-      "Gagal mengunggah ulang bukti transfer: " + uploadErr.message
-    );
-  }
-
-  const { data } = supabase.storage.from("produk").getPublicUrl(filePath);
-  return data.publicUrl;
-}
 
 export default function AkunPesananPage() {
   const router = useRouter();
@@ -126,8 +105,6 @@ export default function AkunPesananPage() {
     return null;
   }
 
-  const formatRupiah = (angka: number) => "Rp" + angka.toLocaleString("id-ID");
-
   const canBuyerCancel = (order: SharedOrder) =>
     ["Pesanan Masuk", "Bukti Ditolak"].includes(order.adminStatus);
 
@@ -181,24 +158,6 @@ export default function AkunPesananPage() {
     }
   };
 
-  const renderPaymentTag = (method: SharedOrder["metodePembayaran"]) => {
-    const icon =
-      method === "COD" ? (
-        <Banknote className="w-3 h-3 text-gray-500" />
-      ) : method === "QRIS" ? (
-        <QrCode className="w-3 h-3 text-gray-500" />
-      ) : (
-        <Building2 className="w-3 h-3 text-gray-500" />
-      );
-
-    return (
-      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-gray-100 text-gray-700 border border-gray-200/80 text-[11px] font-semibold">
-        {icon}
-        <span>{method}</span>
-      </span>
-    );
-  };
-
   const handleReuploadProof = async (
     order: SharedOrder,
     e: React.ChangeEvent<HTMLInputElement>
@@ -214,7 +173,10 @@ export default function AkunPesananPage() {
     setIsLoading(true);
 
     try {
-      const proofUrl = await uploadReuploadProofFile(file, order.id);
+      const proofUrl = await uploadTransferProof(file, order.id, {
+        suffix: "-reupload",
+        errorLabel: "Gagal mengunggah ulang bukti transfer",
+      });
       await reuploadOrderProof(order.id, proofUrl);
       if (selectedOrder?.id === order.id) {
         setSelectedOrder(null);
@@ -412,7 +374,7 @@ export default function AkunPesananPage() {
 
                 {/* Tag Metode Pembayaran & Pengiriman */}
                 <div className="flex items-center gap-2">
-                  {renderPaymentTag(order.metodePembayaran)}
+                  <PaymentMethodTag method={order.metodePembayaran} />
                   <span className="px-2.5 py-0.5 rounded-md bg-gray-100 border border-gray-200/80 text-gray-700 text-[11px] font-semibold">
                     {order.opsiPengiriman}
                   </span>
