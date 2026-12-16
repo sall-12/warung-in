@@ -153,7 +153,7 @@ export default function LoginPage() {
               priority
             />
             <h1 className="text-xl sm:text-2xl font-bold text-gray-900">
-              Selamat Datang Kembali
+              Selamat Datang 
             </h1>
             <p className="text-xs sm:text-sm text-gray-500 mt-1.5">
               Masuk ke akun Warung.in Anda untuk melanjutkan

@@ -18,6 +18,7 @@ import {
   Upload,
   X,
   ShoppingBag,
+  XCircle,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import LoadingPopup from "@/components/LoadingPopup";
@@ -27,8 +28,10 @@ import {
   getStoredOrders,
   getServerOrdersSnapshot,
   subscribeOrders,
+  initOrdersSync,
   reuploadOrderProof,
   confirmOrderReceived,
+  cancelOrderByBuyer,
 } from "@/lib/orderStore";
 
 type FilterTab = "ALL" | "MENUNGGU" | "PROSES" | "DIKIRIM" | "SELESAI" | "GAGAL";
@@ -42,6 +45,34 @@ const FILTER_TABS: { key: FilterTab; label: string }[] = [
   { key: "GAGAL", label: "Gagal" },
 ];
 
+const ALASAN_BATAL_PEMBELI = [
+  "Ingin mengubah alamat / detail pesanan",
+  "Salah pilih metode pembayaran",
+  "Ingin menambah atau mengurangi produk",
+  "Berubah pikiran",
+];
+
+async function uploadReuploadProofFile(
+  file: File,
+  orderId: string
+): Promise<string> {
+  const ext = file.name.split(".").pop() || "jpg";
+  const filePath = `bukti-tf/${orderId.toLowerCase()}-reupload.${ext}`;
+
+  const { error: uploadErr } = await supabase.storage
+    .from("produk")
+    .upload(filePath, file, { upsert: true });
+
+  if (uploadErr) {
+    throw new Error(
+      "Gagal mengunggah ulang bukti transfer: " + uploadErr.message
+    );
+  }
+
+  const { data } = supabase.storage.from("produk").getPublicUrl(filePath);
+  return data.publicUrl;
+}
+
 export default function AkunPesananPage() {
   const router = useRouter();
   const orders = useSyncExternalStore(
@@ -53,6 +84,12 @@ export default function AkunPesananPage() {
   const [isAuthChecked, setIsAuthChecked] = useState(false);
   const [activeTab, setActiveTab] = useState<FilterTab>("ALL");
   const [selectedOrder, setSelectedOrder] = useState<SharedOrder | null>(null);
+
+  // State Modal Batalkan Pesanan oleh Pembeli
+  const [cancelTargetOrder, setCancelTargetOrder] =
+    useState<SharedOrder | null>(null);
+  const [cancelReason, setCancelReason] = useState("");
+
   const [isLoading, setIsLoading] = useState(false);
   const [loadingMsg, setLoadingMsg] = useState({
     title: "Memproses...",
@@ -75,6 +112,7 @@ export default function AkunPesananPage() {
       }
 
       setIsAuthChecked(true);
+      initOrdersSync("user");
     };
 
     verifyAuth();
@@ -89,6 +127,20 @@ export default function AkunPesananPage() {
   }
 
   const formatRupiah = (angka: number) => "Rp" + angka.toLocaleString("id-ID");
+
+  const canBuyerCancel = (order: SharedOrder) =>
+    ["Pesanan Masuk", "Bukti Ditolak"].includes(order.adminStatus);
+
+  const openCancelModal = (order: SharedOrder) => {
+    setSelectedOrder(null);
+    setCancelReason("");
+    setCancelTargetOrder(order);
+  };
+
+  const closeCancelModal = () => {
+    setCancelReason("");
+    setCancelTargetOrder(null);
+  };
 
   const filteredOrders = orders.filter((order) => {
     if (activeTab === "MENUNGGU") {
@@ -162,27 +214,17 @@ export default function AkunPesananPage() {
     setIsLoading(true);
 
     try {
-      let proofUrl = "";
-      const ext = file.name.split(".").pop() || "jpg";
-      const filePath = `bukti-tf/reupload-${Date.now()}.${ext}`;
-
-      const { error: uploadErr } = await supabase.storage
-        .from("produk")
-        .upload(filePath, file, { upsert: true });
-
-      if (!uploadErr) {
-        const { data } = supabase.storage
-          .from("produk")
-          .getPublicUrl(filePath);
-        proofUrl = data.publicUrl;
-      } else {
-        proofUrl = URL.createObjectURL(file);
-      }
-
-      reuploadOrderProof(order.id, proofUrl);
+      const proofUrl = await uploadReuploadProofFile(file, order.id);
+      await reuploadOrderProof(order.id, proofUrl);
       if (selectedOrder?.id === order.id) {
         setSelectedOrder(null);
       }
+    } catch (err) {
+      alert(
+        err instanceof Error
+          ? err.message
+          : "Gagal mengunggah ulang bukti pembayaran."
+      );
     } finally {
       setIsLoading(false);
     }
@@ -194,12 +236,45 @@ export default function AkunPesananPage() {
       subtitle: `Mengonfirmasi ${order.id} telah diterima.`,
     });
     setIsLoading(true);
-    await new Promise((resolve) => setTimeout(resolve, 600));
-    confirmOrderReceived(order.id);
-    if (selectedOrder?.id === order.id) {
-      setSelectedOrder(null);
+    try {
+      await confirmOrderReceived(order.id);
+      if (selectedOrder?.id === order.id) {
+        setSelectedOrder(null);
+      }
+    } catch (err) {
+      alert(
+        err instanceof Error
+          ? err.message
+          : "Gagal mengonfirmasi pesanan diterima."
+      );
+    } finally {
+      setIsLoading(false);
     }
-    setIsLoading(false);
+  };
+
+  const handleConfirmBuyerCancel = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cancelTargetOrder) return;
+
+    const targetOrder = cancelTargetOrder;
+    const reasonText = cancelReason;
+
+    closeCancelModal();
+    setLoadingMsg({
+      title: "Membatalkan Pesanan...",
+      subtitle: `Pesanan ${targetOrder.id} sedang dibatalkan.`,
+    });
+    setIsLoading(true);
+
+    try {
+      await cancelOrderByBuyer(targetOrder.id, reasonText);
+    } catch (err) {
+      alert(
+        err instanceof Error ? err.message : "Gagal membatalkan pesanan."
+      );
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -325,7 +400,7 @@ export default function AkunPesananPage() {
                   </div>
                 )}
 
-                {/* Banner Jika Pesanan Gagal */}
+                {/* Banner Jika Pesanan Gagal / Dibatalkan */}
                 {order.adminStatus === "Gagal" && order.alasanGagal && (
                   <div className="rounded-xl bg-red-50 border border-red-200 p-3 text-xs text-red-700 flex items-start gap-2">
                     <Ban className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
@@ -372,7 +447,18 @@ export default function AkunPesananPage() {
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-2 self-end sm:self-center">
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    {canBuyerCancel(order) && (
+                      <button
+                        type="button"
+                        onClick={() => openCancelModal(order)}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-red-200 bg-red-50 hover:bg-red-100 text-red-600 font-bold text-xs whitespace-nowrap transition cursor-pointer"
+                      >
+                        <XCircle className="w-3.5 h-3.5" />
+                        <span>Batalkan Pesanan</span>
+                      </button>
+                    )}
+
                     <button
                       type="button"
                       onClick={() => setSelectedOrder(order)}
@@ -507,6 +593,17 @@ export default function AkunPesananPage() {
                 </span>
               </div>
 
+              {canBuyerCancel(selectedOrder) && (
+                <button
+                  type="button"
+                  onClick={() => openCancelModal(selectedOrder)}
+                  className="w-full mb-2.5 py-2.5 rounded-full border border-red-200 bg-red-50 hover:bg-red-100 text-red-600 font-bold text-xs sm:text-sm transition cursor-pointer flex items-center justify-center gap-1.5"
+                >
+                  <XCircle className="w-4 h-4" />
+                  <span>Batalkan Pesanan</span>
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() => setSelectedOrder(null)}
@@ -514,6 +611,101 @@ export default function AkunPesananPage() {
               >
                 Tutup
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Konfirmasi Batalkan Pesanan oleh Pembeli */}
+      {cancelTargetOrder && (
+        <div
+          onClick={closeCancelModal}
+          className="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-3xl max-w-md w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-gray-100 relative"
+          >
+            <div className="h-1.5 bg-gradient-to-r from-red-400 via-orange-400 to-amber-400" />
+            <div className="p-6">
+              <button
+                type="button"
+                onClick={closeCancelModal}
+                aria-label="Tutup"
+                className="absolute top-4 right-4 text-gray-400 hover:text-gray-700 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+
+              <div className="flex items-center gap-2.5 mb-2">
+                <div className="w-10 h-10 rounded-xl bg-red-50 text-red-500 flex items-center justify-center shrink-0">
+                  <XCircle className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-gray-900">
+                    Batalkan Pesanan {cancelTargetOrder.id}?
+                  </h3>
+                  <p className="text-xs text-gray-500">
+                    Total {formatRupiah(cancelTargetOrder.subtotal)} •{" "}
+                    {cancelTargetOrder.metodePembayaran}
+                  </p>
+                </div>
+              </div>
+
+              <p className="text-xs text-gray-500 leading-relaxed mb-4">
+                Pesanan yang sudah dibatalkan tidak dapat dikembalikan. Pilih
+                atau tulis alasan pembatalan di bawah ini:
+              </p>
+
+              <form onSubmit={handleConfirmBuyerCancel} className="space-y-3.5">
+                <div className="flex flex-wrap gap-1.5">
+                  {ALASAN_BATAL_PEMBELI.map((alasan) => (
+                    <button
+                      key={alasan}
+                      type="button"
+                      onClick={() => setCancelReason(alasan)}
+                      className={`px-3 py-1 rounded-full text-[11px] font-medium border transition cursor-pointer ${
+                        cancelReason === alasan
+                          ? "bg-red-500 text-white border-red-500"
+                          : "bg-gray-50 text-gray-600 border-gray-200 hover:border-red-300"
+                      }`}
+                    >
+                      {alasan}
+                    </button>
+                  ))}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 mb-1">
+                    Alasan Pembatalan
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    autoFocus
+                    value={cancelReason}
+                    onChange={(e) => setCancelReason(e.target.value)}
+                    placeholder="Tulis alasan pembatalan pesanan..."
+                    className="w-full border border-gray-300 focus:border-red-400 rounded-xl px-3.5 py-2 text-xs sm:text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-red-100"
+                  />
+                </div>
+
+                <div className="flex gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={closeCancelModal}
+                    className="flex-1 py-2.5 rounded-full border border-gray-300 text-gray-700 font-semibold text-xs sm:text-sm hover:bg-gray-50 transition cursor-pointer"
+                  >
+                    Kembali
+                  </button>
+                  <button
+                    type="submit"
+                    className="flex-1 py-2.5 rounded-full bg-red-600 hover:bg-red-700 text-white font-bold text-xs sm:text-sm transition cursor-pointer"
+                  >
+                    Ya, Batalkan
+                  </button>
+                </div>
+              </form>
             </div>
           </div>
         </div>

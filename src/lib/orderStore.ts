@@ -1,3 +1,5 @@
+import { supabase } from "@/lib/supabase";
+
 export type AdminOrderStatus =
   | "Pesanan Masuk"
   | "Bukti Ditolak"
@@ -17,6 +19,7 @@ export type BuyerOrderStatus =
   | "Gagal";
 
 export interface OrderItemDetail {
+  productId?: string | null;
   nama: string;
   qty: number;
   harga: number;
@@ -24,6 +27,7 @@ export interface OrderItemDetail {
 
 export interface SharedOrder {
   id: string;
+  userId?: string;
   customerName: string;
   customerPhone: string;
   alamat: string;
@@ -40,93 +44,81 @@ export interface SharedOrder {
   alasanGagal?: string;
 }
 
-const ORDERS_STORAGE_KEY = "warungin_orders_v2";
-
-// Ubah ID lama (misalnya "OrderID #1") menjadi format "TRX-XXXXX" secara otomatis
-export function normalizeTrxId(rawId: string): string {
-  const trimmed = String(rawId || "").trim();
-  if (/^TRX-\d{5}$/i.test(trimmed)) {
-    return trimmed.toUpperCase();
-  }
-
-  let hash = 0;
-  for (let i = 0; i < trimmed.length; i++) {
-    hash = (hash * 31 + trimmed.charCodeAt(i)) % 90000;
-  }
-  const fiveDigits = String(10000 + Math.abs(hash)).padStart(5, "0");
-  return `TRX-${fiveDigits}`;
+interface OrderItemRow {
+  product_id: string | null;
+  nama: string;
+  qty: number;
+  harga: number;
 }
 
+interface OrderRow {
+  id: string;
+  user_id: string;
+  customer_name: string;
+  customer_phone: string;
+  alamat: string;
+  tanggal: string;
+  waktu: string;
+  subtotal: number;
+  opsi_pengiriman: "Diantar" | "Diambil";
+  metode_pembayaran: "COD" | "QRIS" | "Transfer Bank";
+  bukti_transfer_url: string | null;
+  admin_status: AdminOrderStatus;
+  buyer_status: BuyerOrderStatus;
+  alasan_penolakan: string | null;
+  alasan_gagal: string | null;
+  order_items?: OrderItemRow[];
+}
+
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export function generateRandomTrxId(existingIds: string[] = []): string {
-  const normalizedExisting = new Set(existingIds.map(normalizeTrxId));
+  const existingSet = new Set(existingIds.map((id) => id.toUpperCase()));
   let candidate = "";
   do {
     const randomNum = Math.floor(1 + Math.random() * 99999);
     candidate = `TRX-${String(randomNum).padStart(5, "0")}`;
-  } while (normalizedExisting.has(candidate));
+  } while (existingSet.has(candidate));
   return candidate;
 }
 
-const INITIAL_ORDERS: SharedOrder[] = [
-  {
-    id: "TRX-74819",
-    customerName: "Faishal Thoriq Muhamad",
-    customerPhone: "(+62) 890 1234 4321",
-    alamat:
-      "Jalan Bojong Salak, RT.3/RW.22, Cilampeni, Katapang, Kab. Bandung, Jawa Barat 40921",
-    tanggal: "Selasa, 15 Desember 2026",
-    waktu: "09.18 WIB",
-    items: [
-      { nama: "Indomie Kuah", qty: 1, harga: 3500 },
-      { nama: "Indomie Goreng", qty: 1, harga: 3500 },
-    ],
-    subtotal: 7000,
-    opsiPengiriman: "Diantar",
-    metodePembayaran: "QRIS",
-    buktiTransferUrl: "/qris.png",
-    adminStatus: "Sedang Diantar",
-    buyerStatus: "Sedang Diantar",
-  },
-  {
-    id: "TRX-10482",
-    customerName: "Faishal Thoriq",
-    customerPhone: "(+62) 895 3217 72529",
-    alamat:
-      "Jl. Telekomunikasi No. 1, Sukapura, Dayeuhkolot, Kab. Bandung, Jawa Barat 40257",
-    tanggal: "Kamis, 10 Desember 2026",
-    waktu: "09.53 WIB",
-    items: [
-      { nama: "Indomie Goreng", qty: 5, harga: 3500 },
-      { nama: "Minyak Goreng 1L", qty: 1, harga: 18000 },
-    ],
-    subtotal: 35500,
-    opsiPengiriman: "Diantar",
-    metodePembayaran: "Transfer Bank",
-    buktiTransferUrl: "/qris.png",
-    adminStatus: "Selesai",
-    buyerStatus: "Selesai",
-  },
-  {
-    id: "TRX-39205",
-    customerName: "Nadia Putri",
-    customerPhone: "(+62) 812 9876 5432",
-    alamat:
-      "Komplek Permata Buah Batu Blok C12, Bojongsoang, Kab. Bandung, Jawa Barat 40287",
-    tanggal: "Kamis, 10 Desember 2026",
-    waktu: "10.15 WIB",
-    items: [{ nama: "Beras Premium 5kg", qty: 1, harga: 72000 }],
-    subtotal: 72000,
-    opsiPengiriman: "Diambil",
-    metodePembayaran: "COD",
-    adminStatus: "Selesai",
-    buyerStatus: "Selesai",
-  },
-];
-
 const SERVER_ORDERS_SNAPSHOT: SharedOrder[] = [];
+let cachedOrders: SharedOrder[] = [];
+let activeScope: "all" | "user" | null = null;
+let realtimeSubscribed = false;
 
-let cachedOrdersRaw: string | null = null;
-let cachedOrders: SharedOrder[] = INITIAL_ORDERS;
+function mapRowToSharedOrder(row: OrderRow): SharedOrder {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    customerName: row.customer_name,
+    customerPhone: row.customer_phone,
+    alamat: row.alamat,
+    tanggal: row.tanggal,
+    waktu: row.waktu,
+    items: (row.order_items || []).map((item) => ({
+      productId: item.product_id,
+      nama: item.nama,
+      qty: Number(item.qty) || 1,
+      harga: Number(item.harga) || 0,
+    })),
+    subtotal: Number(row.subtotal) || 0,
+    opsiPengiriman: row.opsi_pengiriman,
+    metodePembayaran: row.metode_pembayaran,
+    buktiTransferUrl: row.bukti_transfer_url || undefined,
+    adminStatus: row.admin_status,
+    buyerStatus: row.buyer_status,
+    alasanPenolakan: row.alasan_penolakan || undefined,
+    alasanGagal: row.alasan_gagal || undefined,
+  };
+}
+
+function notifyOrdersChanged() {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("ordersUpdated"));
+  }
+}
 
 export function getServerOrdersSnapshot(): SharedOrder[] {
   return SERVER_ORDERS_SNAPSHOT;
@@ -134,78 +126,151 @@ export function getServerOrdersSnapshot(): SharedOrder[] {
 
 export function getStoredOrders(): SharedOrder[] {
   if (typeof window === "undefined") return SERVER_ORDERS_SNAPSHOT;
-
-  try {
-    const raw = window.localStorage.getItem(ORDERS_STORAGE_KEY);
-    if (!raw) {
-      if (cachedOrdersRaw !== null) {
-        cachedOrdersRaw = null;
-        cachedOrders = INITIAL_ORDERS;
-      }
-      return cachedOrders;
-    }
-
-    if (raw === cachedOrdersRaw) {
-      return cachedOrders;
-    }
-
-    const parsed: unknown = JSON.parse(raw);
-    cachedOrdersRaw = raw;
-
-    if (!Array.isArray(parsed)) {
-      cachedOrders = INITIAL_ORDERS;
-      return cachedOrders;
-    }
-
-    cachedOrders = (parsed as SharedOrder[]).map((order) => ({
-      ...order,
-      id: normalizeTrxId(order.id),
-    }));
-
-    return cachedOrders;
-  } catch {
-    return INITIAL_ORDERS;
-  }
-}
-
-function persistOrders(nextOrders: SharedOrder[]) {
-  if (typeof window === "undefined") return;
-  const normalizedList = nextOrders.map((order) => ({
-    ...order,
-    id: normalizeTrxId(order.id),
-  }));
-  const serialized = JSON.stringify(normalizedList);
-  window.localStorage.setItem(ORDERS_STORAGE_KEY, serialized);
-  cachedOrdersRaw = serialized;
-  cachedOrders = normalizedList;
-  window.dispatchEvent(new Event("ordersUpdated"));
+  return cachedOrders;
 }
 
 export function subscribeOrders(listener: () => void): () => void {
   if (typeof window === "undefined") return () => {};
-
-  const handleStorage = (e: StorageEvent) => {
-    if (e.key === null || e.key === ORDERS_STORAGE_KEY) {
-      listener();
-    }
-  };
-
-  window.addEventListener("storage", handleStorage);
   window.addEventListener("ordersUpdated", listener);
-
   return () => {
-    window.removeEventListener("storage", handleStorage);
     window.removeEventListener("ordersUpdated", listener);
   };
 }
 
-export function addOrder(newOrder: SharedOrder) {
-  const current = getStoredOrders();
-  const normalizedOrder: SharedOrder = {
-    ...newOrder,
-    id: normalizeTrxId(newOrder.id),
-  };
-  persistOrders([normalizedOrder, ...current]);
+export async function refreshOrders(scope?: "all" | "user") {
+  const targetScope = scope || activeScope || "user";
+  activeScope = targetScope;
+
+  let query = supabase
+    .from("orders")
+    .select(
+      `
+      id,
+      user_id,
+      customer_name,
+      customer_phone,
+      alamat,
+      tanggal,
+      waktu,
+      subtotal,
+      opsi_pengiriman,
+      metode_pembayaran,
+      bukti_transfer_url,
+      admin_status,
+      buyer_status,
+      alasan_penolakan,
+      alasan_gagal,
+      order_items (
+        product_id,
+        nama,
+        qty,
+        harga
+      )
+    `
+    )
+    .order("created_at", { ascending: false });
+
+  if (targetScope === "user") {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) {
+      cachedOrders = [];
+      notifyOrdersChanged();
+      return;
+    }
+    query = query.eq("user_id", user.id);
+  }
+
+  const { data, error } = await query;
+  if (!error && data) {
+    cachedOrders = (data as unknown as OrderRow[]).map(mapRowToSharedOrder);
+    notifyOrdersChanged();
+  }
+}
+
+export function initOrdersSync(scope: "all" | "user") {
+  activeScope = scope;
+  void refreshOrders(scope);
+
+  if (typeof window !== "undefined" && !realtimeSubscribed) {
+    realtimeSubscribed = true;
+    supabase
+      .channel("warungin-orders-sync")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "orders" },
+        () => {
+          void refreshOrders(activeScope || scope);
+        }
+      )
+      .subscribe();
+  }
+}
+
+export async function addOrder(newOrder: SharedOrder): Promise<void> {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  const ownerId = newOrder.userId || user?.id;
+  if (!ownerId) {
+    throw new Error("Sesi login tidak ditemukan. Silakan masuk kembali.");
+  }
+
+  const { error: orderError } = await supabase.from("orders").insert({
+    id: newOrder.id,
+    user_id: ownerId,
+    customer_name: newOrder.customerName,
+    customer_phone: newOrder.customerPhone,
+    alamat: newOrder.alamat,
+    tanggal: newOrder.tanggal,
+    waktu: newOrder.waktu,
+    subtotal: newOrder.subtotal,
+    opsi_pengiriman: newOrder.opsiPengiriman,
+    metode_pembayaran: newOrder.metodePembayaran,
+    bukti_transfer_url: newOrder.buktiTransferUrl || null,
+    admin_status: newOrder.adminStatus,
+    buyer_status: newOrder.buyerStatus,
+  });
+
+  if (orderError) {
+    throw new Error("Gagal menyimpan pesanan: " + orderError.message);
+  }
+
+  if (newOrder.items.length > 0) {
+    const itemRows = newOrder.items.map((item) => ({
+      order_id: newOrder.id,
+      product_id:
+        item.productId && UUID_REGEX.test(item.productId)
+          ? item.productId
+          : null,
+      nama: item.nama,
+      qty: item.qty,
+      harga: item.harga,
+    }));
+
+    const { error: itemsError } = await supabase
+      .from("order_items")
+      .insert(itemRows);
+
+    if (itemsError) {
+      throw new Error("Gagal menyimpan detail item: " + itemsError.message);
+    }
+
+    await Promise.all(
+      itemRows
+        .filter((row) => row.product_id)
+        .map((row) =>
+          supabase.rpc("adjust_product_stock", {
+            p_product_id: row.product_id,
+            p_delta: -row.qty,
+          })
+        )
+    );
+  }
+
+  await refreshOrders(activeScope || "user");
 }
 
 function mapAdminToBuyerStatus(
@@ -229,78 +294,242 @@ function mapAdminToBuyerStatus(
   }
 }
 
-export function updateOrderAdminStatus(
+export async function updateOrderAdminStatus(
   orderId: string,
-  nextStatus: AdminOrderStatus
-) {
-  const targetId = normalizeTrxId(orderId);
-  const current = getStoredOrders();
-  const next = current.map((order) => {
-    if (normalizeTrxId(order.id) !== targetId) return order;
-    return {
-      ...order,
-      id: targetId,
-      adminStatus: nextStatus,
-      buyerStatus: mapAdminToBuyerStatus(nextStatus, order.opsiPengiriman),
-      alasanPenolakan:
-        nextStatus === "Dikonfirmasi" ? undefined : order.alasanPenolakan,
-    };
-  });
-  persistOrders(next);
+  nextStatus: AdminOrderStatus,
+  scope: "all" | "user" = "all"
+): Promise<void> {
+  const target = cachedOrders.find((o) => o.id === orderId);
+  const pengiriman = target?.opsiPengiriman || "Diantar";
+  const nextBuyerStatus = mapAdminToBuyerStatus(nextStatus, pengiriman);
+
+  const updates: Record<string, unknown> = {
+    admin_status: nextStatus,
+    buyer_status: nextBuyerStatus,
+  };
+
+  if (nextStatus === "Dikonfirmasi") {
+    updates.alasan_penolakan = null;
+  }
+
+  const { error } = await supabase
+    .from("orders")
+    .update(updates)
+    .eq("id", orderId);
+
+  if (error) {
+    throw new Error("Gagal memperbarui status pesanan: " + error.message);
+  }
+
+  cachedOrders = cachedOrders.map((o) =>
+    o.id === orderId
+      ? {
+          ...o,
+          adminStatus: nextStatus,
+          buyerStatus: nextBuyerStatus,
+          alasanPenolakan:
+            nextStatus === "Dikonfirmasi" ? undefined : o.alasanPenolakan,
+        }
+      : o
+  );
+  notifyOrdersChanged();
+
+  await refreshOrders(scope);
 }
 
-export function rejectOrderPayment(orderId: string, reason: string) {
-  const targetId = normalizeTrxId(orderId);
-  const current = getStoredOrders();
-  const next = current.map((order) =>
-    normalizeTrxId(order.id) === targetId
+export async function rejectOrderPayment(
+  orderId: string,
+  reason: string
+): Promise<void> {
+  const { error } = await supabase
+    .from("orders")
+    .update({
+      admin_status: "Bukti Ditolak",
+      buyer_status: "Bukti Ditolak",
+      alasan_penolakan: reason,
+    })
+    .eq("id", orderId);
+
+  if (error) {
+    throw new Error("Gagal menolak bukti pembayaran: " + error.message);
+  }
+
+  cachedOrders = cachedOrders.map((o) =>
+    o.id === orderId
       ? {
-          ...order,
-          id: targetId,
-          adminStatus: "Bukti Ditolak" as AdminOrderStatus,
-          buyerStatus: "Bukti Ditolak" as BuyerOrderStatus,
+          ...o,
+          adminStatus: "Bukti Ditolak",
+          buyerStatus: "Bukti Ditolak",
           alasanPenolakan: reason,
         }
-      : order
+      : o
   );
-  persistOrders(next);
+  notifyOrdersChanged();
+
+  await refreshOrders("all");
 }
 
-export function reuploadOrderProof(orderId: string, newProofUrl: string) {
-  const targetId = normalizeTrxId(orderId);
-  const current = getStoredOrders();
-  const next = current.map((order) =>
-    normalizeTrxId(order.id) === targetId
+export async function reuploadOrderProof(
+  orderId: string,
+  newProofUrl: string
+): Promise<void> {
+  const { error } = await supabase
+    .from("orders")
+    .update({
+      bukti_transfer_url: newProofUrl,
+      admin_status: "Pesanan Masuk",
+      buyer_status: "Menunggu Konfirmasi",
+      alasan_penolakan: null,
+    })
+    .eq("id", orderId);
+
+  if (error) {
+    throw new Error("Gagal mengunggah ulang bukti: " + error.message);
+  }
+
+  cachedOrders = cachedOrders.map((o) =>
+    o.id === orderId
       ? {
-          ...order,
-          id: targetId,
+          ...o,
           buktiTransferUrl: newProofUrl,
-          adminStatus: "Pesanan Masuk" as AdminOrderStatus,
-          buyerStatus: "Menunggu Konfirmasi" as BuyerOrderStatus,
+          adminStatus: "Pesanan Masuk",
+          buyerStatus: "Menunggu Konfirmasi",
           alasanPenolakan: undefined,
         }
-      : order
+      : o
   );
-  persistOrders(next);
+  notifyOrdersChanged();
+
+  await refreshOrders("user");
 }
 
-export function confirmOrderReceived(orderId: string) {
-  updateOrderAdminStatus(orderId, "Selesai");
+export async function confirmOrderReceived(orderId: string): Promise<void> {
+  await updateOrderAdminStatus(orderId, "Selesai", "user");
 }
 
-export function markOrderAsFailed(orderId: string, reason: string) {
-  const targetId = normalizeTrxId(orderId);
-  const current = getStoredOrders();
-  const next = current.map((order) =>
-    normalizeTrxId(order.id) === targetId
+export async function markOrderAsFailed(
+  orderId: string,
+  reason: string
+): Promise<void> {
+  const target = cachedOrders.find((o) => o.id === orderId);
+
+  const { error } = await supabase
+    .from("orders")
+    .update({
+      admin_status: "Gagal",
+      buyer_status: "Gagal",
+      alasan_gagal: reason,
+    })
+    .eq("id", orderId);
+
+  if (error) {
+    throw new Error("Gagal membatalkan pesanan: " + error.message);
+  }
+
+  if (target && target.adminStatus !== "Gagal") {
+    await Promise.all(
+      target.items
+        .filter((item) => item.productId && UUID_REGEX.test(item.productId))
+        .map((item) =>
+          supabase.rpc("adjust_product_stock", {
+            p_product_id: item.productId,
+            p_delta: item.qty,
+          })
+        )
+    );
+  }
+
+  cachedOrders = cachedOrders.map((o) =>
+    o.id === orderId
       ? {
-          ...order,
-          id: targetId,
-          adminStatus: "Gagal" as AdminOrderStatus,
-          buyerStatus: "Gagal" as BuyerOrderStatus,
+          ...o,
+          adminStatus: "Gagal",
+          buyerStatus: "Gagal",
           alasanGagal: reason,
         }
-      : order
+      : o
   );
-  persistOrders(next);
+  notifyOrdersChanged();
+
+  await refreshOrders("all");
+}
+
+export async function cancelOrderByBuyer(
+  orderId: string,
+  reason: string
+): Promise<void> {
+  // Pastikan status terbaru di database masih boleh dibatalkan pembeli
+  const { data: latestRow, error: fetchError } = await supabase
+    .from("orders")
+    .select(
+      `
+      id,
+      admin_status,
+      order_items (
+        product_id,
+        qty
+      )
+    `
+    )
+    .eq("id", orderId)
+    .single();
+
+  if (fetchError || !latestRow) {
+    throw new Error("Data pesanan tidak ditemukan.");
+  }
+
+  if (!["Pesanan Masuk", "Bukti Ditolak"].includes(latestRow.admin_status)) {
+    await refreshOrders("user");
+    throw new Error(
+      "Pesanan sudah dikonfirmasi/diproses oleh admin sehingga tidak dapat dibatalkan."
+    );
+  }
+
+  const trimmedReason = reason.trim();
+  const formattedReason = trimmedReason
+    ? `Dibatalkan oleh pembeli (${trimmedReason})`
+    : "Dibatalkan oleh pembeli";
+
+  const { error: updateError } = await supabase
+    .from("orders")
+    .update({
+      admin_status: "Gagal",
+      buyer_status: "Gagal",
+      alasan_gagal: formattedReason,
+    })
+    .eq("id", orderId);
+
+  if (updateError) {
+    throw new Error("Gagal membatalkan pesanan: " + updateError.message);
+  }
+
+  // Kembalikan stok produk yang sebelumnya terpotong saat checkout
+  const itemsToRestore = Array.isArray(latestRow.order_items)
+    ? latestRow.order_items
+    : [];
+
+  await Promise.all(
+    itemsToRestore
+      .filter((item) => item.product_id && UUID_REGEX.test(item.product_id))
+      .map((item) =>
+        supabase.rpc("adjust_product_stock", {
+          p_product_id: item.product_id,
+          p_delta: Number(item.qty) || 0,
+        })
+      )
+  );
+
+  cachedOrders = cachedOrders.map((o) =>
+    o.id === orderId
+      ? {
+          ...o,
+          adminStatus: "Gagal",
+          buyerStatus: "Gagal",
+          alasanGagal: formattedReason,
+        }
+      : o
+  );
+  notifyOrdersChanged();
+
+  await refreshOrders("user");
 }

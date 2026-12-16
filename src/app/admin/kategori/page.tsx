@@ -571,281 +571,283 @@ export default function AdminKategoriProdukPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-100 flex flex-col md:flex-row font-sans">
+    <div className="min-h-screen md:h-screen md:overflow-hidden bg-gray-100 flex flex-col md:flex-row font-sans">
       <AdminSidebar />
 
       {/* Area Konten Utama */}
-      <main className="flex-1 p-4 sm:p-6 md:p-8 max-w-7xl mx-auto w-full space-y-5">
-        {errorBanner && !isCategoryModalOpen && (
-          <div className="bg-red-50 border border-red-200 text-red-700 rounded-2xl px-4 py-3 text-xs sm:text-sm flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
-              <span>{errorBanner}</span>
+      <div className="flex-1 min-w-0 md:h-full md:overflow-y-auto">
+        <main className="p-4 sm:p-6 md:p-8 max-w-7xl mx-auto w-full space-y-5">
+          {errorBanner && !isCategoryModalOpen && (
+            <div className="bg-red-50 border border-red-200 text-red-700 rounded-2xl px-4 py-3 text-xs sm:text-sm flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
+                <span>{errorBanner}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setErrorBanner(null)}
+                className="text-red-400 hover:text-red-700 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => setErrorBanner(null)}
-              className="text-red-400 hover:text-red-700 cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
+          )}
+
+          {/* 1. Bar Atas: Dropdown Kategori, Search Bar & Tombol Tambah */}
+          <div className="bg-white rounded-2xl border border-gray-200/80 p-3.5 sm:px-5 sm:py-4 shadow-2xs flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
+            <div className="relative shrink-0">
+              <select
+                aria-label="Filter Kategori"
+                value={selectedCategoryFilter}
+                onChange={(e) => setSelectedCategoryFilter(e.target.value)}
+                className="w-full lg:w-44 appearance-none bg-white border border-gray-300 hover:border-yellow-400 focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 rounded-full py-2 pl-4 pr-9 text-xs sm:text-sm font-medium text-gray-700 focus:outline-none transition cursor-pointer"
+              >
+                <option value="ALL">Semua Kategori</option>
+                {categories.map((cat) => (
+                  <option key={cat.id} value={cat.id}>
+                    {cat.nama}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="w-4 h-4 text-gray-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
+
+            <div className="relative flex-1 lg:max-w-md">
+              <Search className="w-4 h-4 text-gray-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search..."
+                className="w-full bg-gray-50/70 focus:bg-white border border-gray-300 focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 rounded-full py-2 pl-10 pr-4 text-xs sm:text-sm text-gray-800 placeholder:text-gray-400 focus:outline-none transition"
+              />
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={openAddProductModal}
+                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 bg-yellow-400 hover:bg-yellow-500 active:scale-[0.99] text-white font-bold text-xs sm:text-sm px-3.5 sm:px-5 py-2 rounded-full whitespace-nowrap transition shadow-2xs cursor-pointer"
+              >
+                <Plus className="w-4 h-4 stroke-[2.5] shrink-0" />
+                <span>Tambah Produk</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={openCategoryModal}
+                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 border border-amber-400 hover:bg-amber-100 active:scale-[0.99] text-amber-500 font-bold text-xs sm:text-sm px-3.5 sm:px-5 py-2 rounded-full whitespace-nowrap transition shadow-2xs cursor-pointer"
+              >
+                <Plus className="w-4 h-4 stroke-[2.5] shrink-0" />
+                <span>Tambah Kategori</span>
+              </button>
+            </div>
           </div>
-        )}
 
-        {/* 1. Bar Atas: Dropdown Kategori, Search Bar & Tombol Tambah */}
-        <div className="bg-white rounded-2xl border border-gray-200/80 p-3.5 sm:px-5 sm:py-4 shadow-2xs flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
-          <div className="relative shrink-0">
-            <select
-              aria-label="Filter Kategori"
-              value={selectedCategoryFilter}
-              onChange={(e) => setSelectedCategoryFilter(e.target.value)}
-              className="w-full lg:w-44 appearance-none bg-white border border-gray-300 hover:border-yellow-400 focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 rounded-full py-2 pl-4 pr-9 text-xs sm:text-sm font-medium text-gray-700 focus:outline-none transition cursor-pointer"
-            >
-              <option value="ALL">Semua Kategori</option>
-              {categories.map((cat) => (
-                <option key={cat.id} value={cat.id}>
-                  {cat.nama}
-                </option>
-              ))}
-            </select>
-            <ChevronDown className="w-4 h-4 text-gray-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          </div>
-
-          <div className="relative flex-1 lg:max-w-md">
-            <Search className="w-4 h-4 text-gray-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search..."
-              className="w-full bg-gray-50/70 focus:bg-white border border-gray-300 focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 rounded-full py-2 pl-10 pr-4 text-xs sm:text-sm text-gray-800 placeholder:text-gray-400 focus:outline-none transition"
-            />
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={openAddProductModal}
-              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 bg-yellow-400 hover:bg-yellow-500 active:scale-[0.99] text-white font-bold text-xs sm:text-sm px-3.5 sm:px-5 py-2 rounded-full whitespace-nowrap transition shadow-2xs cursor-pointer"
-            >
-              <Plus className="w-4 h-4 stroke-[2.5] shrink-0" />
-              <span>Tambah Produk</span>
-            </button>
-
+          {/* 2. Dua Kartu Ringkasan: Kategori & Produk */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <button
               type="button"
               onClick={openCategoryModal}
-              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 border border-amber-400 hover:bg-amber-100 active:scale-[0.99] text-amber-500 font-bold text-xs sm:text-sm px-3.5 sm:px-5 py-2 rounded-full whitespace-nowrap transition shadow-2xs cursor-pointer"
+              className="bg-white rounded-2xl border border-gray-200/80 hover:border-yellow-400 p-5 sm:p-6 text-left transition shadow-2xs cursor-pointer group"
             >
-              <Plus className="w-4 h-4 stroke-[2.5] shrink-0" />
-              <span>Tambah Kategori</span>
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-sm sm:text-base font-bold text-gray-800">
+                  Kategori
+                </span>
+                <span className="text-[11px] font-semibold text-amber-600 opacity-0 group-hover:opacity-100 transition">
+                  Kelola & Foto Kategori →
+                </span>
+              </div>
+              <p className="text-2xl sm:text-3xl font-extrabold text-amber-500">
+                {isInitialLoading ? "-" : categories.length}
+              </p>
             </button>
-          </div>
-        </div>
 
-        {/* 2. Dua Kartu Ringkasan: Kategori & Produk */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <button
-            type="button"
-            onClick={openCategoryModal}
-            className="bg-white rounded-2xl border border-gray-200/80 hover:border-yellow-400 p-5 sm:p-6 text-left transition shadow-2xs cursor-pointer group"
-          >
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-sm sm:text-base font-bold text-gray-800">
-                Kategori
-              </span>
-              <span className="text-[11px] font-semibold text-amber-600 opacity-0 group-hover:opacity-100 transition">
-                Kelola & Foto Kategori →
-              </span>
-            </div>
-            <p className="text-2xl sm:text-3xl font-extrabold text-amber-500">
-              {isInitialLoading ? "-" : categories.length}
-            </p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setSelectedCategoryFilter("ALL");
-              setSearchQuery("");
-            }}
-            className="bg-white rounded-2xl border border-gray-200/80 hover:border-emerald-400 p-5 sm:p-6 text-left transition shadow-2xs cursor-pointer"
-          >
-            <p className="text-sm sm:text-base font-bold text-gray-800 mb-2">
-              Produk
-            </p>
-            <p className="text-2xl sm:text-3xl font-extrabold text-gray-900">
-              {isInitialLoading ? "-" : products.length}
-            </p>
-          </button>
-        </div>
-
-        {/* Bar Hapus Massal Jika Ada Produk Dicentang */}
-        {selectedProductIds.length > 0 && (
-          <div className="bg-amber-50 border border-amber-200 rounded-2xl px-5 py-3 flex items-center justify-between text-xs sm:text-sm">
-            <span className="font-semibold text-amber-900">
-              {selectedProductIds.length} produk dipilih
-            </span>
             <button
               type="button"
-              onClick={() => setDeleteTarget({ type: "bulk" })}
-              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-red-500 hover:bg-red-600 text-white font-bold text-xs transition cursor-pointer"
+              onClick={() => {
+                setSelectedCategoryFilter("ALL");
+                setSearchQuery("");
+              }}
+              className="bg-white rounded-2xl border border-gray-200/80 hover:border-emerald-400 p-5 sm:p-6 text-left transition shadow-2xs cursor-pointer"
             >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Hapus Terpilih</span>
+              <p className="text-sm sm:text-base font-bold text-gray-800 mb-2">
+                Produk
+              </p>
+              <p className="text-2xl sm:text-3xl font-extrabold text-gray-900">
+                {isInitialLoading ? "-" : products.length}
+              </p>
             </button>
           </div>
-        )}
 
-        {/* 3. Header Tabel Produk */}
-        <div className="hidden md:grid grid-cols-12 items-center bg-white rounded-2xl border border-gray-200/80 px-5 py-3.5 text-xs sm:text-sm font-bold text-gray-800 shadow-2xs">
-          <div className="col-span-1 flex items-center">
-            <input
-              type="checkbox"
-              checked={isAllSelected}
-              onChange={toggleSelectAll}
-              aria-label="Pilih semua produk"
-              className="w-4 h-4 rounded border-gray-300 text-yellow-400 focus:ring-yellow-400 cursor-pointer"
-            />
-          </div>
-          <div className="col-span-5">Nama Produk</div>
-          <div className="col-span-2 text-center">Harga</div>
-          <div className="col-span-2 text-center">Stok</div>
-          <div className="col-span-2 text-center">Aksi</div>
-        </div>
-
-        {/* 4. Daftar Baris Produk */}
-        {isInitialLoading ? (
-          <div className="space-y-3">
-            {[1, 2, 3].map((n) => (
-              <div
-                key={n}
-                className="bg-white rounded-2xl border border-gray-200/80 p-5 animate-pulse flex items-center justify-between"
+          {/* Bar Hapus Massal Jika Ada Produk Dicentang */}
+          {selectedProductIds.length > 0 && (
+            <div className="bg-amber-50 border border-amber-200 rounded-2xl px-5 py-3 flex items-center justify-between text-xs sm:text-sm">
+              <span className="font-semibold text-amber-900">
+                {selectedProductIds.length} produk dipilih
+              </span>
+              <button
+                type="button"
+                onClick={() => setDeleteTarget({ type: "bulk" })}
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-red-500 hover:bg-red-600 text-white font-bold text-xs transition cursor-pointer"
               >
-                <div className="flex items-center gap-4">
-                  <div className="w-14 h-14 rounded-xl bg-gray-200" />
-                  <div className="space-y-2">
-                    <div className="h-4 w-40 bg-gray-200 rounded" />
-                    <div className="h-3 w-24 bg-gray-100 rounded" />
-                  </div>
-                </div>
-                <div className="h-7 w-20 bg-gray-200 rounded-lg" />
-              </div>
-            ))}
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Hapus Terpilih</span>
+              </button>
+            </div>
+          )}
+
+          {/* 3. Header Tabel Produk */}
+          <div className="hidden md:grid grid-cols-12 items-center bg-white rounded-2xl border border-gray-200/80 px-5 py-3.5 text-xs sm:text-sm font-bold text-gray-800 shadow-2xs">
+            <div className="col-span-1 flex items-center">
+              <input
+                type="checkbox"
+                checked={isAllSelected}
+                onChange={toggleSelectAll}
+                aria-label="Pilih semua produk"
+                className="w-4 h-4 rounded border-gray-300 text-yellow-400 focus:ring-yellow-400 cursor-pointer"
+              />
+            </div>
+            <div className="col-span-5">Nama Produk</div>
+            <div className="col-span-2 text-center">Harga</div>
+            <div className="col-span-2 text-center">Stok</div>
+            <div className="col-span-2 text-center">Aksi</div>
           </div>
-        ) : filteredProducts.length === 0 ? (
-          <div className="bg-white rounded-2xl border border-gray-200/80 p-12 flex flex-col items-center justify-center text-center">
-            <Package className="w-10 h-10 text-gray-300 mb-2" />
-            <p className="text-sm font-semibold text-gray-600">
-              Produk tidak ditemukan
-            </p>
-            <p className="text-xs text-gray-400 mt-1">
-              Coba ubah kata kunci pencarian atau tambahkan produk baru.
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {filteredProducts.map((product) => {
-              const isChecked = selectedProductIds.includes(product.id);
-              return (
+
+          {/* 4. Daftar Baris Produk */}
+          {isInitialLoading ? (
+            <div className="space-y-3">
+              {[1, 2, 3].map((n) => (
                 <div
-                  key={product.id}
-                  className={`bg-white rounded-2xl border p-4 sm:px-5 sm:py-4 shadow-2xs transition grid grid-cols-1 md:grid-cols-12 items-center gap-3 md:gap-2 ${
-                    isChecked
-                      ? "border-yellow-400 bg-amber-50/20"
-                      : "border-gray-200/80 hover:border-yellow-300"
-                  }`}
+                  key={n}
+                  className="bg-white rounded-2xl border border-gray-200/80 p-5 animate-pulse flex items-center justify-between"
                 >
-                  <div className="md:col-span-6 flex items-center gap-3.5 sm:gap-4">
-                    <input
-                      type="checkbox"
-                      checked={isChecked}
-                      onChange={() => toggleSelectOne(product.id)}
-                      aria-label={`Pilih ${product.nama}`}
-                      className="w-4 h-4 rounded border-gray-300 text-yellow-400 focus:ring-yellow-400 cursor-pointer shrink-0"
-                    />
-
-                    <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl border border-gray-200 bg-gray-50 flex items-center justify-center relative overflow-hidden shrink-0">
-                      {product.gambar_url ? (
-                        <Image
-                          src={product.gambar_url}
-                          alt={product.nama}
-                          fill
-                          unoptimized
-                          className="object-contain p-1.5"
-                        />
-                      ) : (
-                        <span className="text-[10px] text-gray-300">
-                          No Image
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="min-w-0">
-                      <p className="text-xs sm:text-sm font-bold text-gray-900 truncate">
-                        {product.nama}
-                      </p>
-                      <span className="inline-flex items-center gap-1 mt-1 px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200/70 text-amber-700 text-[10px] font-semibold">
-                        <Tag className="w-2.5 h-2.5" />
-                        {getCategoryName(product.category_id)}
-                      </span>
+                  <div className="flex items-center gap-4">
+                    <div className="w-14 h-14 rounded-xl bg-gray-200" />
+                    <div className="space-y-2">
+                      <div className="h-4 w-40 bg-gray-200 rounded" />
+                      <div className="h-3 w-24 bg-gray-100 rounded" />
                     </div>
                   </div>
-
-                  <div className="md:col-span-2 flex justify-between md:justify-center items-center text-xs sm:text-sm pl-8 md:pl-0">
-                    <span className="md:hidden text-gray-400">Harga:</span>
-                    <div className="text-right md:text-center">
-                      <span className="block font-semibold text-gray-800">
-                        {formatRupiah(product.harga)}
-                      </span>
-                      {product.harga_modal > 0 && (
-                        <span className="block text-[10px] text-gray-400">
-                          Modal: {formatRupiah(product.harga_modal)}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="md:col-span-2 flex justify-between md:justify-center items-center text-xs sm:text-sm pl-8 md:pl-0">
-                    <span className="md:hidden text-gray-400">Stok:</span>
-                    <span
-                      className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
-                        product.stok > 10
-                          ? "bg-[#b6ddb9]/45 text-emerald-800"
-                          : "bg-red-50 text-red-600"
-                      }`}
-                    >
-                      {product.stok}
-                    </span>
-                  </div>
-
-                  <div className="md:col-span-2 flex items-center justify-end md:justify-center gap-2 pt-2 md:pt-0 border-t md:border-t-0 border-gray-100">
-                    <button
-                      type="button"
-                      onClick={() => openEditProductModal(product)}
-                      className="inline-flex items-center gap-1.5 px-5 py-1.5 rounded-lg bg-yellow-400 hover:bg-yellow-500 text-white font-bold text-xs transition cursor-pointer shadow-2xs"
-                    >
-                      <Pencil className="w-3 h-3" />
-                      <span>Edit</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setDeleteTarget({ type: "single", product })
-                      }
-                      aria-label={`Hapus ${product.nama}`}
-                      className="w-8 h-8 rounded-lg border border-red-200 bg-red-50/60 hover:bg-red-500 text-red-500 hover:text-white flex items-center justify-center transition cursor-pointer"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
+                  <div className="h-7 w-20 bg-gray-200 rounded-lg" />
                 </div>
-              );
-            })}
-          </div>
-        )}
-      </main>
+              ))}
+            </div>
+          ) : filteredProducts.length === 0 ? (
+            <div className="bg-white rounded-2xl border border-gray-200/80 p-12 flex flex-col items-center justify-center text-center">
+              <Package className="w-10 h-10 text-gray-300 mb-2" />
+              <p className="text-sm font-semibold text-gray-600">
+                Produk tidak ditemukan
+              </p>
+              <p className="text-xs text-gray-400 mt-1">
+                Coba ubah kata kunci pencarian atau tambahkan produk baru.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {filteredProducts.map((product) => {
+                const isChecked = selectedProductIds.includes(product.id);
+                return (
+                  <div
+                    key={product.id}
+                    className={`bg-white rounded-2xl border p-4 sm:px-5 sm:py-4 shadow-2xs transition grid grid-cols-1 md:grid-cols-12 items-center gap-3 md:gap-2 ${
+                      isChecked
+                        ? "border-yellow-400 bg-amber-50/20"
+                        : "border-gray-200/80 hover:border-yellow-300"
+                    }`}
+                  >
+                    <div className="md:col-span-6 flex items-center gap-3.5 sm:gap-4">
+                      <input
+                        type="checkbox"
+                        checked={isChecked}
+                        onChange={() => toggleSelectOne(product.id)}
+                        aria-label={`Pilih ${product.nama}`}
+                        className="w-4 h-4 rounded border-gray-300 text-yellow-400 focus:ring-yellow-400 cursor-pointer shrink-0"
+                      />
+
+                      <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl border border-gray-200 bg-gray-50 flex items-center justify-center relative overflow-hidden shrink-0">
+                        {product.gambar_url ? (
+                          <Image
+                            src={product.gambar_url}
+                            alt={product.nama}
+                            fill
+                            unoptimized
+                            className="object-contain p-1.5"
+                          />
+                        ) : (
+                          <span className="text-[10px] text-gray-300">
+                            No Image
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="min-w-0">
+                        <p className="text-xs sm:text-sm font-bold text-gray-900 truncate">
+                          {product.nama}
+                        </p>
+                        <span className="inline-flex items-center gap-1 mt-1 px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200/70 text-amber-700 text-[10px] font-semibold">
+                          <Tag className="w-2.5 h-2.5" />
+                          {getCategoryName(product.category_id)}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="md:col-span-2 flex justify-between md:justify-center items-center text-xs sm:text-sm pl-8 md:pl-0">
+                      <span className="md:hidden text-gray-400">Harga:</span>
+                      <div className="text-right md:text-center">
+                        <span className="block font-semibold text-gray-800">
+                          {formatRupiah(product.harga)}
+                        </span>
+                        {product.harga_modal > 0 && (
+                          <span className="block text-[10px] text-gray-400">
+                            Modal: {formatRupiah(product.harga_modal)}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="md:col-span-2 flex justify-between md:justify-center items-center text-xs sm:text-sm pl-8 md:pl-0">
+                      <span className="md:hidden text-gray-400">Stok:</span>
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
+                          product.stok > 10
+                            ? "bg-[#b6ddb9]/45 text-emerald-800"
+                            : "bg-red-50 text-red-600"
+                        }`}
+                      >
+                        {product.stok}
+                      </span>
+                    </div>
+
+                    <div className="md:col-span-2 flex items-center justify-end md:justify-center gap-2 pt-2 md:pt-0 border-t md:border-t-0 border-gray-100">
+                      <button
+                        type="button"
+                        onClick={() => openEditProductModal(product)}
+                        className="inline-flex items-center gap-1.5 px-5 py-1.5 rounded-lg bg-yellow-400 hover:bg-yellow-500 text-white font-bold text-xs transition cursor-pointer shadow-2xs"
+                      >
+                        <Pencil className="w-3 h-3" />
+                        <span>Edit</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDeleteTarget({ type: "single", product })
+                        }
+                        aria-label={`Hapus ${product.nama}`}
+                        className="w-8 h-8 rounded-lg border border-red-200 bg-red-50/60 hover:bg-red-500 text-red-500 hover:text-white flex items-center justify-center transition cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </main>
+      </div>
 
       {/* POP-UP 1: Tambah / Edit Produk */}
       {isProductModalOpen && (

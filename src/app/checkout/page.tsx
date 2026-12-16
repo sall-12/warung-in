@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
@@ -19,49 +19,63 @@ import {
   Receipt,
   Trash2,
   ShoppingBag,
+  AlertCircle,
 } from "lucide-react";
 import LoadingPopup from "@/components/LoadingPopup";
 import { supabase } from "@/lib/supabase";
-import { addOrder, getStoredOrders } from "@/lib/orderStore";
+import {
+  addOrder,
+  generateRandomTrxId,
+  getStoredOrders,
+} from "@/lib/orderStore";
+import {
+  UserAddress,
+  getStoredAddresses,
+  getServerAddressesSnapshot,
+  subscribeAddresses,
+  initAddressesSync,
+  addUserAddress,
+  updateUserAddress,
+} from "@/lib/addressStore";
 import { useCart } from "@/context/CartContext";
 
-interface AddressItem {
-  id: number;
-  nama: string;
-  noHp: string;
-  alamatLengkap: string;
-  wilayah: string;
-}
+async function uploadBuktiTransferFile(
+  file: File,
+  trxId: string
+): Promise<string> {
+  const ext = file.name.split(".").pop() || "jpg";
+  const filePath = `bukti-tf/${trxId.toLowerCase()}.${ext}`;
 
-const INITIAL_ADDRESSES: AddressItem[] = [
-  {
-    id: 1,
-    nama: "Faishal Thoriq Muhamad",
-    noHp: "(+62) 890 1234 4321",
-    alamatLengkap:
-      "Jalan Bojong Salak, RT.3/RW.22, Cilampeni, Katapang, Kab. Bandung, Jawa Barat 40921, Indonesia",
-    wilayah: "KATAPANG, KAB. BANDUNG, JAWA BARAT, ID, 40355",
-  },
-  {
-    id: 2,
-    nama: "Faishal Thoriq (Kosan)",
-    noHp: "(+62) 895 3217 72529",
-    alamatLengkap:
-      "Jl. Telekomunikasi No. 1, Sukapura, Dayeuhkolot, Kab. Bandung, Jawa Barat 40257, Indonesia",
-    wilayah: "DAYEUHKOLOT, KAB. BANDUNG, JAWA BARAT, ID, 40257",
-  },
-];
+  const { error: uploadErr } = await supabase.storage
+    .from("produk")
+    .upload(filePath, file, { upsert: true });
+
+  if (uploadErr) {
+    throw new Error("Gagal mengunggah bukti transfer: " + uploadErr.message);
+  }
+
+  const { data } = supabase.storage.from("produk").getPublicUrl(filePath);
+  return data.publicUrl;
+}
 
 export default function CheckoutPage() {
   const router = useRouter();
   const { items, isAdmin, isCartLoaded, removeSelectedItems } = useCart();
 
-  const [isAuthChecked, setIsAuthChecked] = useState(false);
-
-  const [addresses, setAddresses] = useState<AddressItem[]>(INITIAL_ADDRESSES);
-  const [selectedAddressId, setSelectedAddressId] = useState<number>(
-    INITIAL_ADDRESSES[0].id
+  const addresses = useSyncExternalStore(
+    subscribeAddresses,
+    getStoredAddresses,
+    getServerAddressesSnapshot
   );
+
+  const [isAuthChecked, setIsAuthChecked] = useState(false);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [accountProfile, setAccountProfile] = useState({
+    nama: "",
+    noHp: "",
+  });
+
+  const [selectedAddressId, setSelectedAddressId] = useState<string>("");
   const [isSelectAddressOpen, setIsSelectAddressOpen] = useState(false);
   const [isAddAddressOpen, setIsAddAddressOpen] = useState(false);
   const [isEditAddressOpen, setIsEditAddressOpen] = useState(false);
@@ -70,15 +84,14 @@ export default function CheckoutPage() {
     nama: "",
     noHp: "",
     alamatLengkap: "",
-    wilayah: "",
   });
 
-  const [editAddressForm, setEditAddressForm] = useState<AddressItem>({
-    id: 0,
+  const [editAddressForm, setEditAddressForm] = useState<UserAddress>({
+    id: "",
     nama: "",
     noHp: "",
     alamatLengkap: "",
-    wilayah: "",
+    isPrimary: false,
   });
 
   const [paymentMethod, setPaymentMethod] = useState<
@@ -90,13 +103,14 @@ export default function CheckoutPage() {
   const [buktiTransfer, setBuktiTransfer] = useState<File | null>(null);
   const [buktiPreview, setBuktiPreview] = useState<string | null>(null);
   const [isQrisOpen, setIsQrisOpen] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [copiedBank, setCopiedBank] = useState<"BCA" | "BRI" | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [isOrderSuccessOpen, setIsOrderSuccessOpen] = useState(false);
-  const [createdTrx, setCreatedTrx] = useState("TRX-001");
+  const [createdTrx, setCreatedTrx] = useState("TRX-00001");
   const [finalPaidTotal, setFinalPaidTotal] = useState(0);
 
-  // Wajib login untuk membuka halaman checkout
+  // Wajib login & sinkronkan alamat milik akun langsung di halaman checkout
   useEffect(() => {
     let isMounted = true;
 
@@ -108,8 +122,61 @@ export default function CheckoutPage() {
       if (!isMounted) return;
 
       if (!user) {
-        router.replace("/login");
+        router.replace("/login?redirect=/checkout");
         return;
+      }
+
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("*")
+        .eq("id", user.id)
+        .single();
+
+      if (!isMounted) return;
+
+      const resolvedName =
+        profile?.nama ||
+        profile?.full_name ||
+        user.user_metadata?.nama ||
+        user.user_metadata?.full_name ||
+        user.email?.split("@")[0] ||
+        "Pelanggan";
+
+      const resolvedPhone =
+        profile?.no_hp ||
+        profile?.phone ||
+        profile?.telepon ||
+        user.user_metadata?.no_hp ||
+        "";
+
+      const resolvedAlamat =
+        profile?.alamat || profile?.alamat_lengkap || "";
+
+      setCurrentUserId(user.id);
+      setAccountProfile({
+        nama: resolvedName,
+        noHp: resolvedPhone,
+      });
+
+      const synced = await initAddressesSync(user.id, {
+        nama: resolvedName,
+        noHp: resolvedPhone,
+        alamat: resolvedAlamat,
+      });
+
+      if (!isMounted) return;
+
+      const primary = synced.find((a) => a.isPrimary) || synced[0];
+      if (primary) {
+        setSelectedAddressId(primary.id);
+      } else {
+        // Jika belum punya alamat, buka form tambah alamat langsung di halaman checkout
+        setNewAddress({
+          nama: resolvedName,
+          noHp: resolvedPhone,
+          alamatLengkap: "",
+        });
+        setIsAddAddressOpen(true);
       }
 
       setIsAuthChecked(true);
@@ -129,15 +196,16 @@ export default function CheckoutPage() {
     }
   }, [isAdmin, router]);
 
-  // Tahan tampilan sebelum pengecekan login selesai
   if (!isAuthChecked || isAdmin) {
     return null;
   }
 
   const selectedAddress =
-    addresses.find((item) => item.id === selectedAddressId) || addresses[0];
+    addresses.find((item) => item.id === selectedAddressId) ||
+    addresses.find((item) => item.isPrimary) ||
+    addresses[0] ||
+    null;
 
-  // Ambil produk yang dicentang di keranjang
   const checkoutItems = items.filter((item) => item.selected);
   const totalSubtotal = checkoutItems.reduce(
     (sum, item) => sum + item.harga * item.qty,
@@ -154,49 +222,48 @@ export default function CheckoutPage() {
 
   const openAddAddressModal = () => {
     setNewAddress({
-      nama: "",
-      noHp: "",
+      nama: accountProfile.nama,
+      noHp: accountProfile.noHp,
       alamatLengkap: "",
-      wilayah: "",
     });
     setIsSelectAddressOpen(false);
     setIsAddAddressOpen(true);
   };
 
-  const openEditAddressModal = (address: AddressItem) => {
+  const openEditAddressModal = (address: UserAddress) => {
     setEditAddressForm({ ...address });
     setIsSelectAddressOpen(false);
     setIsEditAddressOpen(true);
   };
 
-  const handleSaveNewAddress = (e: React.FormEvent) => {
+  const handleSaveNewAddress = async (e: React.FormEvent) => {
     e.preventDefault();
-    const created: AddressItem = {
-      id: Date.now(),
-      nama: newAddress.nama.trim(),
+    if (!currentUserId || !newAddress.alamatLengkap.trim()) return;
+
+    const created = await addUserAddress(currentUserId, {
+      nama: newAddress.nama.trim() || accountProfile.nama,
       noHp: newAddress.noHp.trim(),
       alamatLengkap: newAddress.alamatLengkap.trim(),
-      wilayah: newAddress.wilayah.trim(),
-    };
-    setAddresses((prev) => [...prev, created]);
+      isPrimary: addresses.length === 0,
+    });
+
     setSelectedAddressId(created.id);
+    setSubmitError(null);
     setIsAddAddressOpen(false);
   };
 
-  const handleSaveEditedAddress = (e: React.FormEvent) => {
+  const handleSaveEditedAddress = async (e: React.FormEvent) => {
     e.preventDefault();
-    const updatedItem: AddressItem = {
-      id: editAddressForm.id,
-      nama: editAddressForm.nama.trim(),
+    if (!currentUserId || !editAddressForm.alamatLengkap.trim()) return;
+
+    await updateUserAddress(currentUserId, {
+      ...editAddressForm,
+      nama: editAddressForm.nama.trim() || accountProfile.nama,
       noHp: editAddressForm.noHp.trim(),
       alamatLengkap: editAddressForm.alamatLengkap.trim(),
-      wilayah: editAddressForm.wilayah.trim(),
-    };
+    });
 
-    setAddresses((prev) =>
-      prev.map((item) => (item.id === updatedItem.id ? updatedItem : item))
-    );
-    setSelectedAddressId(updatedItem.id);
+    setSelectedAddressId(editAddressForm.id);
     setIsEditAddressOpen(false);
   };
 
@@ -220,42 +287,37 @@ export default function CheckoutPage() {
     setBuktiPreview(null);
   };
 
-  const handleCopyRekening = () => {
-    navigator.clipboard.writeText("1234567890");
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  const handleCopyRekening = (rekening: string, bank: "BCA" | "BRI") => {
+    navigator.clipboard.writeText(rekening);
+    setCopiedBank(bank);
+    setTimeout(() => setCopiedBank(null), 2000);
   };
 
   const handleCreateOrder = async () => {
     if (isSubmitting || checkoutItems.length === 0) return;
+
+    if (!selectedAddress || !selectedAddress.alamatLengkap.trim()) {
+      setSubmitError("Silakan isi alamat pengiriman terlebih dahulu.");
+      openAddAddressModal();
+      return;
+    }
+
+    setSubmitError(null);
     setIsSubmitting(true);
 
     try {
+      const existingOrders = getStoredOrders();
+      const nextTrx = generateRandomTrxId(existingOrders.map((o) => o.id));
       let buktiUrl: string | undefined = undefined;
 
       if (paymentMethod !== "COD") {
         if (buktiTransfer) {
-          const ext = buktiTransfer.name.split(".").pop() || "jpg";
-          const filePath = `bukti-tf/checkout-${Date.now()}.${ext}`;
-          const { error: uploadErr } = await supabase.storage
-            .from("produk")
-            .upload(filePath, buktiTransfer, { upsert: true });
-
-          if (!uploadErr) {
-            const { data } = supabase.storage
-              .from("produk")
-              .getPublicUrl(filePath);
-            buktiUrl = data.publicUrl;
-          } else {
-            buktiUrl = URL.createObjectURL(buktiTransfer);
-          }
+          buktiUrl = await uploadBuktiTransferFile(buktiTransfer, nextTrx);
         } else {
           buktiUrl = "/qris.png";
         }
       }
 
-      const existingOrders = getStoredOrders();
-      const nextTrx = `TRX-${String(existingOrders.length + 1).padStart(3, "0")}`;
       const now = new Date();
       const tanggalFormatted = now.toLocaleDateString("id-ID", {
         weekday: "long",
@@ -268,22 +330,19 @@ export default function CheckoutPage() {
         "0"
       )}.${String(now.getMinutes()).padStart(2, "0")} WIB`;
 
-      const fullAlamat = selectedAddress
-        ? `${selectedAddress.alamatLengkap}${
-            selectedAddress.wilayah ? `, ${selectedAddress.wilayah}` : ""
-          }`
-        : "-";
-
       const snapshotTotal = totalSubtotal;
 
-      addOrder({
+      await addOrder({
         id: nextTrx,
-        customerName: selectedAddress?.nama || "Pelanggan Warung.in",
-        customerPhone: selectedAddress?.noHp || "-",
-        alamat: fullAlamat,
+        userId: currentUserId || undefined,
+        customerName:
+          selectedAddress.nama || accountProfile.nama || "Pelanggan",
+        customerPhone: selectedAddress.noHp || accountProfile.noHp || "-",
+        alamat: selectedAddress.alamatLengkap,
         tanggal: tanggalFormatted,
         waktu: waktuFormatted,
         items: checkoutItems.map((item) => ({
+          productId: String(item.id),
           nama: item.nama,
           qty: item.qty,
           harga: item.harga,
@@ -296,18 +355,22 @@ export default function CheckoutPage() {
         buyerStatus: "Menunggu Konfirmasi",
       });
 
-      // Hapus item yang baru saja di-checkout dari keranjang
       removeSelectedItems();
 
       setFinalPaidTotal(snapshotTotal);
       setCreatedTrx(nextTrx);
       setIsOrderSuccessOpen(true);
+    } catch (err) {
+      setSubmitError(
+        err instanceof Error
+          ? err.message
+          : "Terjadi kesalahan saat menyimpan pesanan ke database."
+      );
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  // Tampilan jika belum ada produk yang dipilih dari keranjang
   if (isCartLoaded && checkoutItems.length === 0 && !isOrderSuccessOpen) {
     return (
       <div className="bg-gray-100 min-h-screen flex flex-col items-center justify-center p-4 font-sans">
@@ -359,6 +422,23 @@ export default function CheckoutPage() {
       </header>
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 md:px-12 pt-4 md:pt-6 space-y-4 md:space-y-6">
+        {/* Banner Error */}
+        {submitError && (
+          <div className="bg-red-50 border border-red-200 text-red-700 rounded-2xl px-4 py-3 text-xs sm:text-sm flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
+              <span>{submitError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSubmitError(null)}
+              className="text-red-400 hover:text-red-700 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
         {/* Tombol Kembali & Tambah Alamat */}
         <div className="flex items-center justify-between">
           <Link
@@ -390,48 +470,69 @@ export default function CheckoutPage() {
               </h2>
             </div>
 
-            {selectedAddress && (
+            {selectedAddress ? (
               <>
                 <p className="text-xs md:text-sm font-bold text-gray-800">
                   {selectedAddress.nama}{" "}
-                  <span className="font-normal text-gray-600">
-                    {selectedAddress.noHp}
-                  </span>
+                  {selectedAddress.noHp && (
+                    <span className="font-normal text-gray-600">
+                      {selectedAddress.noHp}
+                    </span>
+                  )}
                 </p>
                 <p className="text-xs md:text-sm text-gray-600 mt-1 max-w-2xl leading-relaxed">
                   {selectedAddress.alamatLengkap}
-                  {selectedAddress.wilayah && (
-                    <>
-                      <br />
-                      <span className="uppercase">
-                        {selectedAddress.wilayah}
-                      </span>
-                    </>
-                  )}
                 </p>
               </>
+            ) : (
+              <div className="text-xs md:text-sm text-gray-500 mt-1">
+                <p className="font-semibold text-gray-800">
+                  {accountProfile.nama}
+                </p>
+                <p className="mt-0.5">
+                  Belum ada alamat pengiriman. Klik{" "}
+                  <button
+                    type="button"
+                    onClick={openAddAddressModal}
+                    className="font-bold text-amber-600 underline cursor-pointer"
+                  >
+                    Isi Alamat
+                  </button>{" "}
+                  untuk menambahkan langsung di sini.
+                </p>
+              </div>
             )}
           </div>
 
           <div className="flex items-center gap-2 shrink-0 self-end sm:self-start">
-            {selectedAddress && (
+            {selectedAddress ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => openEditAddressModal(selectedAddress)}
+                  className="inline-flex items-center gap-1 text-xs md:text-sm font-bold text-gray-700 hover:text-amber-700 bg-gray-100 hover:bg-yellow-50 border border-gray-200 hover:border-yellow-300 px-3.5 py-1.5 rounded-full transition cursor-pointer"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                  <span>Ubah</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setIsSelectAddressOpen(true)}
+                  className="text-xs md:text-sm font-bold text-amber-600 hover:text-yellow-500 bg-yellow-50 hover:bg-yellow-100/80 border border-yellow-200 px-3.5 py-1.5 rounded-full transition cursor-pointer"
+                >
+                  Pilih Alamat
+                </button>
+              </>
+            ) : (
               <button
                 type="button"
-                onClick={() => openEditAddressModal(selectedAddress)}
-                className="inline-flex items-center gap-1 text-xs md:text-sm font-bold text-gray-700 hover:text-amber-700 bg-gray-100 hover:bg-yellow-50 border border-gray-200 hover:border-yellow-300 px-3.5 py-1.5 rounded-full transition cursor-pointer"
+                onClick={openAddAddressModal}
+                className="text-xs md:text-sm font-bold text-amber-600 hover:text-yellow-500 bg-yellow-50 hover:bg-yellow-100/80 border border-yellow-200 px-3.5 py-1.5 rounded-full transition cursor-pointer"
               >
-                <Pencil className="w-3.5 h-3.5" />
-                <span>Ubah</span>
+                Isi Alamat
               </button>
             )}
-
-            <button
-              type="button"
-              onClick={() => setIsSelectAddressOpen(true)}
-              className="text-xs md:text-sm font-bold text-amber-600 hover:text-yellow-500 bg-yellow-50 hover:bg-yellow-100/80 border border-yellow-200 px-3.5 py-1.5 rounded-full transition cursor-pointer"
-            >
-              Pilih Alamat
-            </button>
           </div>
         </div>
 
@@ -446,7 +547,6 @@ export default function CheckoutPage() {
             <div className="col-span-2 text-right">Subtotal</div>
           </div>
 
-          {/* Daftar Produk dari Keranjang */}
           <div className="divide-y divide-gray-100 border-b border-gray-200 pb-4 md:pb-6 mb-4 md:mb-6">
             {checkoutItems.map((item) => {
               const imgSrc = resolveImageSrc(item.gambar);
@@ -532,7 +632,6 @@ export default function CheckoutPage() {
                 ))}
               </div>
 
-              {/* Info QRIS */}
               {paymentMethod === "QRIS" && (
                 <div className="p-3 md:p-4 border border-gray-200 rounded-lg bg-gray-50 flex flex-col items-center">
                   <p className="text-xs md:text-sm font-bold text-gray-800 mb-2">
@@ -568,7 +667,6 @@ export default function CheckoutPage() {
                 </div>
               )}
 
-              {/* Info Transfer Bank + Tombol Salin Rekening */}
               {paymentMethod === "Transfer Bank" && (
                 <div className="p-3 md:p-4 border border-gray-200 rounded-lg bg-gray-50">
                   <p className="text-xs md:text-sm font-bold text-gray-800 mb-2">
@@ -584,15 +682,15 @@ export default function CheckoutPage() {
                       </p>
                       <button
                         type="button"
-                        onClick={handleCopyRekening}
-                        aria-label="Salin nomor rekening"
+                        onClick={() => handleCopyRekening("1234567890", "BCA")}
+                        aria-label="Salin nomor rekening BCA"
                         className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold border transition cursor-pointer shrink-0 ${
-                          copied
+                          copiedBank === "BCA"
                             ? "bg-green-50 border-green-300 text-green-700"
                             : "bg-yellow-50 hover:bg-yellow-100 border-yellow-300 text-yellow-800"
                         }`}
                       >
-                        {copied ? (
+                        {copiedBank === "BCA" ? (
                           <Check className="w-3.5 h-3.5" />
                         ) : (
                           <Copy className="w-3.5 h-3.5" />
@@ -613,15 +711,17 @@ export default function CheckoutPage() {
                       </p>
                       <button
                         type="button"
-                        onClick={handleCopyRekening}
-                        aria-label="Salin nomor rekening"
+                        onClick={() =>
+                          handleCopyRekening("09876543210", "BRI")
+                        }
+                        aria-label="Salin nomor rekening BRI"
                         className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold border transition cursor-pointer shrink-0 ${
-                          copied
+                          copiedBank === "BRI"
                             ? "bg-green-50 border-green-300 text-green-700"
                             : "bg-yellow-50 hover:bg-yellow-100 border-yellow-300 text-yellow-800"
                         }`}
                       >
-                        {copied ? (
+                        {copiedBank === "BRI" ? (
                           <Check className="w-3.5 h-3.5" />
                         ) : (
                           <Copy className="w-3.5 h-3.5" />
@@ -638,7 +738,6 @@ export default function CheckoutPage() {
                 </div>
               )}
 
-              {/* COD */}
               {paymentMethod === "COD" && (
                 <div className="p-3 md:p-4 border border-yellow-200 rounded-lg bg-yellow-50 flex items-start gap-3">
                   <span className="text-lg md:text-xl mt-0.5">🛵</span>
@@ -650,7 +749,7 @@ export default function CheckoutPage() {
               )}
             </div>
 
-            {/* Upload Bukti Transfer (Di bawah Metode Pembayaran & Di atas Opsi Pengiriman) */}
+            {/* Upload Bukti Transfer */}
             {paymentMethod !== "COD" && (
               <div className="pt-4 border-t border-gray-100">
                 <div className="flex items-center justify-between gap-2 mb-3">
@@ -799,14 +898,14 @@ export default function CheckoutPage() {
         </div>
       </div>
 
-      {/* Pop-Up Loading Saat Membuat Pesanan */}
+      {/* Pop-Up Loading */}
       <LoadingPopup
         isOpen={isSubmitting}
         title="Membuat Pesanan..."
         subtitle="Mohon tunggu sebentar, pesananmu sedang kami proses."
       />
 
-      {/* Modal 1: Pilih Alamat yang Sudah Ada */}
+      {/* Modal 1: Pilih Alamat */}
       {isSelectAddressOpen && (
         <div
           onClick={() => setIsSelectAddressOpen(false)}
@@ -837,7 +936,7 @@ export default function CheckoutPage() {
 
             <div className="space-y-3 overflow-y-auto pr-1 mb-5">
               {addresses.map((item) => {
-                const isSelected = item.id === selectedAddressId;
+                const isSelected = selectedAddress?.id === item.id;
                 return (
                   <div
                     key={item.id}
@@ -870,17 +969,21 @@ export default function CheckoutPage() {
                           <span className="font-bold text-gray-900">
                             {item.nama}
                           </span>
-                          <span className="text-gray-300">|</span>
-                          <span className="text-gray-600">{item.noHp}</span>
+                          {item.noHp && (
+                            <>
+                              <span className="text-gray-300">|</span>
+                              <span className="text-gray-600">{item.noHp}</span>
+                            </>
+                          )}
+                          {item.isPrimary && (
+                            <span className="px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-700 text-[10px] font-bold">
+                              Utama
+                            </span>
+                          )}
                         </div>
                         <p className="text-gray-600 leading-relaxed">
                           {item.alamatLengkap}
                         </p>
-                        {item.wilayah && (
-                          <p className="text-[11px] text-gray-500 uppercase">
-                            {item.wilayah}
-                          </p>
-                        )}
                       </div>
                     </button>
 
@@ -948,7 +1051,7 @@ export default function CheckoutPage() {
                   onChange={(e) =>
                     setNewAddress({ ...newAddress, nama: e.target.value })
                   }
-                  placeholder="Contoh: Asep"
+                  placeholder="Nama lengkap penerima"
                   className="w-full border border-gray-300 rounded-lg px-3.5 py-2 text-gray-900 focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 transition"
                 />
               </div>
@@ -964,18 +1067,19 @@ export default function CheckoutPage() {
                   onChange={(e) =>
                     setNewAddress({ ...newAddress, noHp: e.target.value })
                   }
-                  placeholder="Contoh: (+62) 895 1233 1234"
+                  placeholder="Contoh: 089512345678"
                   className="w-full border border-gray-300 rounded-lg px-3.5 py-2 text-gray-900 focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 transition"
                 />
               </div>
 
               <div>
                 <label className="block text-gray-700 font-medium mb-1">
-                  Alamat Lengkap (Jalan, RT/RW, Desa/Kelurahan)
+                  Alamat Lengkap (Jalan, Nomor Rumah, RT/RW, Patokan)
                 </label>
                 <textarea
                   required
                   rows={3}
+                  autoFocus
                   value={newAddress.alamatLengkap}
                   onChange={(e) =>
                     setNewAddress({
@@ -983,22 +1087,7 @@ export default function CheckoutPage() {
                       alamatLengkap: e.target.value,
                     })
                   }
-                  placeholder="Jalan Bojong Salak, RT.3/RW.22, Cilampeni..."
-                  className="w-full border border-gray-300 rounded-lg px-3.5 py-2 text-gray-900 focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 transition"
-                />
-              </div>
-
-              <div>
-                <label className="block text-gray-700 font-medium mb-1">
-                  Kecamatan, Kabupaten/Kota, Provinsi, Kode Pos
-                </label>
-                <input
-                  type="text"
-                  value={newAddress.wilayah}
-                  onChange={(e) =>
-                    setNewAddress({ ...newAddress, wilayah: e.target.value })
-                  }
-                  placeholder="Contoh: KATAPANG, KAB. BANDUNG, JAWA BARAT, 40921"
+                  placeholder="Contoh: Jl. Bojong Salak No. 12, RT 03/RW 22, dekat Masjid Al-Ikhlas"
                   className="w-full border border-gray-300 rounded-lg px-3.5 py-2 text-gray-900 focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 transition"
                 />
               </div>
@@ -1084,14 +1173,14 @@ export default function CheckoutPage() {
                       noHp: e.target.value,
                     })
                   }
-                  placeholder="Contoh: (+62) 895 1233 1234"
+                  placeholder="Contoh: 089512345678"
                   className="w-full border border-gray-300 rounded-lg px-3.5 py-2 text-gray-900 focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 transition"
                 />
               </div>
 
               <div>
                 <label className="block text-gray-700 font-medium mb-1">
-                  Alamat Lengkap (Jalan, RT/RW, Desa/Kelurahan)
+                  Alamat Lengkap (Jalan, Nomor Rumah, RT/RW, Patokan)
                 </label>
                 <textarea
                   required
@@ -1103,25 +1192,7 @@ export default function CheckoutPage() {
                       alamatLengkap: e.target.value,
                     })
                   }
-                  placeholder="Jalan Bojong Salak, RT.3/RW.22, Cilampeni..."
-                  className="w-full border border-gray-300 rounded-lg px-3.5 py-2 text-gray-900 focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 transition"
-                />
-              </div>
-
-              <div>
-                <label className="block text-gray-700 font-medium mb-1">
-                  Kecamatan, Kabupaten/Kota, Provinsi, Kode Pos
-                </label>
-                <input
-                  type="text"
-                  value={editAddressForm.wilayah}
-                  onChange={(e) =>
-                    setEditAddressForm({
-                      ...editAddressForm,
-                      wilayah: e.target.value,
-                    })
-                  }
-                  placeholder="Contoh: KATAPANG, KAB. BANDUNG, JAWA BARAT, 40921"
+                  placeholder="Contoh: Jl. Bojong Salak No. 12, RT 03/RW 22, dekat Masjid Al-Ikhlas"
                   className="w-full border border-gray-300 rounded-lg px-3.5 py-2 text-gray-900 focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 transition"
                 />
               </div>
@@ -1157,7 +1228,7 @@ export default function CheckoutPage() {
                 <span className="w-3 h-3 rounded-full bg-yellow-400 absolute -top-1 -left-3 animate-pulse" />
                 <span className="w-2.5 h-2.5 rounded-full bg-[#b6ddb9] absolute top-1 -right-3" />
                 <span className="w-2 h-2 rounded-full bg-amber-300 absolute -bottom-1 left-0" />
-                
+
                 <div className="w-20 h-20 rounded-full bg-emerald-50 flex items-center justify-center">
                   <div className="w-14 h-14 rounded-full bg-gradient-to-br from-emerald-400 to-emerald-600 text-white flex items-center justify-center shadow-md">
                     <Check className="w-8 h-8 stroke-[3]" />
@@ -1178,9 +1249,7 @@ export default function CheckoutPage() {
               <div className="w-full rounded-2xl bg-amber-50/50 border border-amber-200/70 p-4 mb-6 text-xs sm:text-sm space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="text-gray-500">Nomor Pesanan</span>
-                  <span className="font-bold text-gray-900">
-                    {createdTrx}
-                  </span>
+                  <span className="font-bold text-gray-900">{createdTrx}</span>
                 </div>
 
                 <div className="flex items-center justify-between">

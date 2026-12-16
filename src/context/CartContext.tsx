@@ -10,7 +10,7 @@ import {
 } from "react";
 import { supabase } from "@/lib/supabase";
 
-export interface CartItem {
+interface CartItem {
   id: string | number;
   nama: string;
   harga: number;
@@ -19,7 +19,7 @@ export interface CartItem {
   selected: boolean;
 }
 
-export interface AddToCartInput {
+interface AddToCartInput {
   id: string | number;
   nama: string;
   harga: number | string;

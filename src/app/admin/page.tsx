@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import Image from "next/image";
 import {
   X,
@@ -22,6 +22,7 @@ import {
   AdminOrderStatus,
   getStoredOrders,
   getServerOrdersSnapshot,
+  initOrdersSync,
   updateOrderAdminStatus,
   rejectOrderPayment,
   markOrderAsFailed,
@@ -48,6 +49,10 @@ export default function AdminPesananPage() {
     getStoredOrders,
     getServerOrdersSnapshot
   );
+
+  useEffect(() => {
+    initOrdersSync("all");
+  }, []);
 
   const [filterGroup, setFilterGroup] = useState<
     "ALL" | "MASUK" | "PROSES" | "SELESAI" | "GAGAL"
@@ -129,9 +134,20 @@ export default function AdminPesananPage() {
       subtitle: `Status ${order.id} sedang diperbarui untuk pembeli.`,
     });
     setIsLoading(true);
-    await new Promise((resolve) => setTimeout(resolve, 750));
-    updateOrderAdminStatus(order.id, nextStatus);
-    setIsLoading(false);
+    try {
+      await updateOrderAdminStatus(order.id, nextStatus, "all");
+      if (filterGroup === "MASUK" && nextStatus === "Dikonfirmasi") {
+        setFilterGroup("ALL");
+      }
+    } catch (err) {
+      alert(
+        err instanceof Error
+          ? err.message
+          : "Gagal memperbarui status pesanan."
+      );
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const handleConfirmReject = async (e: React.FormEvent) => {
@@ -147,9 +163,15 @@ export default function AdminPesananPage() {
       subtitle: `Meminta ${targetOrder.customerName} mengunggah ulang bukti transfer.`,
     });
     setIsLoading(true);
-    await new Promise((resolve) => setTimeout(resolve, 750));
-    rejectOrderPayment(targetOrder.id, trimmedReason);
-    setIsLoading(false);
+    try {
+      await rejectOrderPayment(targetOrder.id, trimmedReason);
+    } catch (err) {
+      alert(
+        err instanceof Error ? err.message : "Gagal menolak bukti transfer."
+      );
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const handleConfirmFailOrder = async (e: React.FormEvent) => {
@@ -165,12 +187,17 @@ export default function AdminPesananPage() {
       subtitle: `Status ${targetOrder.id} sedang diubah menjadi Gagal.`,
     });
     setIsLoading(true);
-    await new Promise((resolve) => setTimeout(resolve, 750));
-    markOrderAsFailed(targetOrder.id, trimmedReason);
-    setIsLoading(false);
+    try {
+      await markOrderAsFailed(targetOrder.id, trimmedReason);
+    } catch (err) {
+      alert(
+        err instanceof Error ? err.message : "Gagal membatalkan pesanan."
+      );
+    } finally {
+      setIsLoading(false);
+    }
   };
 
-  // 7 warna berbeda untuk setiap status pesanan
   const getStatusBadgeStyle = (status: AdminOrderStatus) => {
     switch (status) {
       case "Pesanan Masuk":
@@ -309,223 +336,225 @@ export default function AdminPesananPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-100 flex flex-col md:flex-row font-sans">
+    <div className="min-h-screen md:h-screen md:overflow-hidden bg-gray-100 flex flex-col md:flex-row font-sans">
       <AdminSidebar />
 
-      <main className="flex-1 p-4 sm:p-6 md:p-8 max-w-7xl mx-auto w-full">
-        {/* 4 Kartu Ringkasan Atas */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
-          <button
-            type="button"
-            onClick={() =>
-              setFilterGroup(filterGroup === "MASUK" ? "ALL" : "MASUK")
-            }
-            className={`bg-white rounded-2xl p-4 sm:p-5 text-left border transition cursor-pointer shadow-2xs ${
-              filterGroup === "MASUK"
-                ? "border-amber-400 ring-2 ring-amber-100"
-                : "border-gray-200/80 hover:border-amber-300"
-            }`}
-          >
-            <p className="text-xs sm:text-sm font-semibold text-gray-600 mb-2">
-              Pesanan Masuk
-            </p>
-            <p className="text-2xl sm:text-3xl font-extrabold text-amber-500">
-              {countMasuk}
-            </p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              setFilterGroup(filterGroup === "PROSES" ? "ALL" : "PROSES")
-            }
-            className={`bg-white rounded-2xl p-4 sm:p-5 text-left border transition cursor-pointer shadow-2xs ${
-              filterGroup === "PROSES"
-                ? "border-teal-400 ring-2 ring-teal-100"
-                : "border-gray-200/80 hover:border-teal-300"
-            }`}
-          >
-            <p className="text-xs sm:text-sm font-semibold text-gray-600 mb-2">
-              Pesanan di Proses
-            </p>
-            <p className="text-2xl sm:text-3xl font-extrabold text-teal-600">
-              {countProses}
-            </p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              setFilterGroup(filterGroup === "SELESAI" ? "ALL" : "SELESAI")
-            }
-            className={`bg-white rounded-2xl p-4 sm:p-5 text-left border transition cursor-pointer shadow-2xs ${
-              filterGroup === "SELESAI"
-                ? "border-emerald-400 ring-2 ring-emerald-100"
-                : "border-gray-200/80 hover:border-emerald-300"
-            }`}
-          >
-            <p className="text-xs sm:text-sm font-semibold text-gray-600 mb-2">
-              Pesanan Selesai
-            </p>
-            <p className="text-2xl sm:text-3xl font-extrabold text-emerald-600">
-              {countSelesai}
-            </p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              setFilterGroup(filterGroup === "GAGAL" ? "ALL" : "GAGAL")
-            }
-            className={`bg-white rounded-2xl p-4 sm:p-5 text-left border transition cursor-pointer shadow-2xs ${
-              filterGroup === "GAGAL"
-                ? "border-red-400 ring-2 ring-red-100"
-                : "border-gray-200/80 hover:border-red-300"
-            }`}
-          >
-            <p className="text-xs sm:text-sm font-semibold text-gray-600 mb-2">
-              Pesanan Gagal
-            </p>
-            <p className="text-2xl sm:text-3xl font-extrabold text-red-600">
-              {countGagal}
-            </p>
-          </button>
-        </div>
-
-        {/* Info Filter Aktif */}
-        {filterGroup !== "ALL" && (
-          <div className="flex items-center justify-between bg-amber-50 border border-amber-200 rounded-xl px-4 py-2.5 mb-5 text-xs">
-            <span className="text-amber-800 font-medium">
-              Menampilkan filter kategori terpilih ({displayedOrders.length}{" "}
-              pesanan)
-            </span>
+      <div className="flex-1 min-w-0 md:h-full md:overflow-y-auto">
+        <main className="p-4 sm:p-6 md:p-8 max-w-7xl mx-auto w-full">
+          {/* 4 Kartu Ringkasan Atas */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
             <button
               type="button"
-              onClick={() => setFilterGroup("ALL")}
-              className="font-bold text-amber-700 hover:underline cursor-pointer"
+              onClick={() =>
+                setFilterGroup(filterGroup === "MASUK" ? "ALL" : "MASUK")
+              }
+              className={`bg-white rounded-2xl p-4 sm:p-5 text-left border transition cursor-pointer shadow-2xs ${
+                filterGroup === "MASUK"
+                  ? "border-amber-400 ring-2 ring-amber-100"
+                  : "border-gray-200/80 hover:border-amber-300"
+              }`}
             >
-              Tampilkan Semua
+              <p className="text-xs sm:text-sm font-semibold text-gray-600 mb-2">
+                Pesanan Masuk
+              </p>
+              <p className="text-2xl sm:text-3xl font-extrabold text-amber-500">
+                {countMasuk}
+              </p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                setFilterGroup(filterGroup === "PROSES" ? "ALL" : "PROSES")
+              }
+              className={`bg-white rounded-2xl p-4 sm:p-5 text-left border transition cursor-pointer shadow-2xs ${
+                filterGroup === "PROSES"
+                  ? "border-teal-400 ring-2 ring-teal-100"
+                  : "border-gray-200/80 hover:border-teal-300"
+              }`}
+            >
+              <p className="text-xs sm:text-sm font-semibold text-gray-600 mb-2">
+                Pesanan di Proses
+              </p>
+              <p className="text-2xl sm:text-3xl font-extrabold text-teal-600">
+                {countProses}
+              </p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                setFilterGroup(filterGroup === "SELESAI" ? "ALL" : "SELESAI")
+              }
+              className={`bg-white rounded-2xl p-4 sm:p-5 text-left border transition cursor-pointer shadow-2xs ${
+                filterGroup === "SELESAI"
+                  ? "border-emerald-400 ring-2 ring-emerald-100"
+                  : "border-gray-200/80 hover:border-emerald-300"
+              }`}
+            >
+              <p className="text-xs sm:text-sm font-semibold text-gray-600 mb-2">
+                Pesanan Selesai
+              </p>
+              <p className="text-2xl sm:text-3xl font-extrabold text-emerald-600">
+                {countSelesai}
+              </p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                setFilterGroup(filterGroup === "GAGAL" ? "ALL" : "GAGAL")
+              }
+              className={`bg-white rounded-2xl p-4 sm:p-5 text-left border transition cursor-pointer shadow-2xs ${
+                filterGroup === "GAGAL"
+                  ? "border-red-400 ring-2 ring-red-100"
+                  : "border-gray-200/80 hover:border-red-300"
+              }`}
+            >
+              <p className="text-xs sm:text-sm font-semibold text-gray-600 mb-2">
+                Pesanan Gagal
+              </p>
+              <p className="text-2xl sm:text-3xl font-extrabold text-red-600">
+                {countGagal}
+              </p>
             </button>
           </div>
-        )}
 
-        {/* Grid Kartu Pesanan */}
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-          {displayedOrders.map((order) => (
-            <div
-              key={order.id}
-              className="bg-white rounded-2xl border border-gray-200/80 p-5 shadow-2xs flex flex-col justify-between"
-            >
-              <div>
-                <div className="flex items-start justify-between gap-2 mb-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-11 h-11 rounded-xl bg-amber-50 border border-amber-200/70 text-amber-700 font-extrabold text-base flex items-center justify-center shrink-0">
-                      {order.customerName.charAt(0).toUpperCase()}
+          {/* Info Filter Aktif */}
+          {filterGroup !== "ALL" && (
+            <div className="flex items-center justify-between bg-amber-50 border border-amber-200 rounded-xl px-4 py-2.5 mb-5 text-xs">
+              <span className="text-amber-800 font-medium">
+                Menampilkan filter kategori terpilih ({displayedOrders.length}{" "}
+                pesanan)
+              </span>
+              <button
+                type="button"
+                onClick={() => setFilterGroup("ALL")}
+                className="font-bold text-amber-700 hover:underline cursor-pointer"
+              >
+                Tampilkan Semua
+              </button>
+            </div>
+          )}
+
+          {/* Grid Kartu Pesanan */}
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+            {displayedOrders.map((order) => (
+              <div
+                key={order.id}
+                className="bg-white rounded-2xl border border-gray-200/80 p-5 shadow-2xs flex flex-col justify-between"
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-2 mb-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-11 h-11 rounded-xl bg-amber-50 border border-amber-200/70 text-amber-700 font-extrabold text-base flex items-center justify-center shrink-0">
+                        {order.customerName.charAt(0).toUpperCase()}
+                      </div>
+                      <div className="min-w-0">
+                        <h3 className="text-sm font-bold text-gray-900 leading-tight truncate">
+                          {order.customerName}
+                        </h3>
+                        <p className="text-xs font-mono font-semibold text-gray-500 mt-0.5">
+                          {order.id}
+                        </p>
+                      </div>
                     </div>
-                    <div className="min-w-0">
-                      <h3 className="text-sm font-bold text-gray-900 leading-tight truncate">
-                        {order.customerName}
-                      </h3>
-                      <p className="text-xs font-mono font-semibold text-gray-500 mt-0.5">
-                        {order.id}
-                      </p>
-                    </div>
+
+                    <span
+                      className={`px-3 py-1 rounded-full text-[11px] font-bold border whitespace-nowrap shrink-0 ${getStatusBadgeStyle(
+                        order.adminStatus
+                      )}`}
+                    >
+                      {order.adminStatus}
+                    </span>
                   </div>
 
-                  <span
-                    className={`px-3 py-1 rounded-full text-[11px] font-bold border whitespace-nowrap shrink-0 ${getStatusBadgeStyle(
-                      order.adminStatus
-                    )}`}
-                  >
-                    {order.adminStatus}
-                  </span>
-                </div>
+                  {order.adminStatus === "Bukti Ditolak" &&
+                    order.alasanPenolakan && (
+                      <div className="mb-3 rounded-xl bg-orange-50 border border-orange-200 px-3 py-2 text-[11px] text-orange-800 flex items-start gap-2">
+                        <AlertTriangle className="w-3.5 h-3.5 text-orange-500 shrink-0 mt-0.5" />
+                        <span>
+                          <strong>Ditolak:</strong> {order.alasanPenolakan}
+                        </span>
+                      </div>
+                    )}
 
-                {order.adminStatus === "Bukti Ditolak" &&
-                  order.alasanPenolakan && (
-                    <div className="mb-3 rounded-xl bg-orange-50 border border-orange-200 px-3 py-2 text-[11px] text-orange-800 flex items-start gap-2">
-                      <AlertTriangle className="w-3.5 h-3.5 text-orange-500 shrink-0 mt-0.5" />
+                  {order.adminStatus === "Gagal" && order.alasanGagal && (
+                    <div className="mb-3 rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-[11px] text-red-700 flex items-start gap-2">
+                      <Ban className="w-3.5 h-3.5 text-red-500 shrink-0 mt-0.5" />
                       <span>
-                        <strong>Ditolak:</strong> {order.alasanPenolakan}
+                        <strong>Alasan Gagal:</strong> {order.alasanGagal}
                       </span>
                     </div>
                   )}
 
-                {order.adminStatus === "Gagal" && order.alasanGagal && (
-                  <div className="mb-3 rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-[11px] text-red-700 flex items-start gap-2">
-                    <Ban className="w-3.5 h-3.5 text-red-500 shrink-0 mt-0.5" />
-                    <span>
-                      <strong>Alasan Gagal:</strong> {order.alasanGagal}
+                  <div className="flex items-center gap-2 mb-3">
+                    {renderPaymentTag(order.metodePembayaran)}
+                    <span className="px-2.5 py-0.5 rounded-md bg-gray-100 border border-gray-200/80 text-gray-700 text-[11px] font-semibold">
+                      {order.opsiPengiriman}
                     </span>
                   </div>
-                )}
 
-                <div className="flex items-center gap-2 mb-3">
-                  {renderPaymentTag(order.metodePembayaran)}
-                  <span className="px-2.5 py-0.5 rounded-md bg-gray-100 border border-gray-200/80 text-gray-700 text-[11px] font-semibold">
-                    {order.opsiPengiriman}
-                  </span>
-                </div>
-
-                <div className="flex items-center justify-between text-[11px] text-gray-500 pb-3 mb-3 border-b border-gray-100">
-                  <span>{order.tanggal}</span>
-                  <span>{order.waktu}</span>
-                </div>
-
-                <div className="mb-4">
-                  <div className="grid grid-cols-12 text-[11px] font-semibold text-gray-400 mb-2">
-                    <div className="col-span-6">Item</div>
-                    <div className="col-span-2 text-center">Qty</div>
-                    <div className="col-span-4 text-right">Harga</div>
+                  <div className="flex items-center justify-between text-[11px] text-gray-500 pb-3 mb-3 border-b border-gray-100">
+                    <span>{order.tanggal}</span>
+                    <span>{order.waktu}</span>
                   </div>
 
-                  <div className="space-y-1.5 text-xs text-gray-700 max-h-28 overflow-y-auto pr-1">
-                    {order.items.map((item, idx) => (
-                      <div
-                        key={idx}
-                        className="grid grid-cols-12 items-center gap-1"
-                      >
-                        <div className="col-span-6 truncate font-medium text-gray-800">
-                          {item.nama}
+                  <div className="mb-4">
+                    <div className="grid grid-cols-12 text-[11px] font-semibold text-gray-400 mb-2">
+                      <div className="col-span-6">Item</div>
+                      <div className="col-span-2 text-center">Qty</div>
+                      <div className="col-span-4 text-right">Harga</div>
+                    </div>
+
+                    <div className="space-y-1.5 text-xs text-gray-700 max-h-28 overflow-y-auto pr-1">
+                      {order.items.map((item, idx) => (
+                        <div
+                          key={idx}
+                          className="grid grid-cols-12 items-center gap-1"
+                        >
+                          <div className="col-span-6 truncate font-medium text-gray-800">
+                            {item.nama}
+                          </div>
+                          <div className="col-span-2 text-center text-gray-600">
+                            {item.qty}
+                          </div>
+                          <div className="col-span-4 text-right font-medium text-gray-800">
+                            {formatRupiah(item.harga * item.qty)}
+                          </div>
                         </div>
-                        <div className="col-span-2 text-center text-gray-600">
-                          {item.qty}
-                        </div>
-                        <div className="col-span-4 text-right font-medium text-gray-800">
-                          {formatRupiah(item.harga * item.qty)}
-                        </div>
-                      </div>
-                    ))}
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="pt-3 border-t border-gray-100">
+                  <div className="flex items-center justify-between mb-4">
+                    <span className="text-xs font-extrabold text-gray-800 tracking-wide">
+                      TOTAL
+                    </span>
+                    <span className="text-sm font-extrabold text-gray-900">
+                      {formatRupiah(order.subtotal)}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5 items-center">
+                    <button
+                      type="button"
+                      onClick={() => openDetailModal(order)}
+                      className="w-full py-2.5 px-3 rounded-full border border-gray-300 hover:border-gray-400 hover:bg-gray-50 text-gray-700 font-semibold text-xs whitespace-nowrap transition cursor-pointer"
+                    >
+                      Details
+                    </button>
+
+                    {renderPrimaryAction(order)}
                   </div>
                 </div>
               </div>
-
-              <div className="pt-3 border-t border-gray-100">
-                <div className="flex items-center justify-between mb-4">
-                  <span className="text-xs font-extrabold text-gray-800 tracking-wide">
-                    TOTAL
-                  </span>
-                  <span className="text-sm font-extrabold text-gray-900">
-                    {formatRupiah(order.subtotal)}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2.5 items-center">
-                  <button
-                    type="button"
-                    onClick={() => openDetailModal(order)}
-                    className="w-full py-2.5 px-3 rounded-full border border-gray-300 hover:border-gray-400 hover:bg-gray-50 text-gray-700 font-semibold text-xs whitespace-nowrap transition cursor-pointer"
-                  >
-                    Details
-                  </button>
-
-                  {renderPrimaryAction(order)}
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </main>
+            ))}
+          </div>
+        </main>
+      </div>
 
       {/* POP-UP 1: Cek Bukti Transfer / Konfirmasi COD */}
       {paymentModalOrder && (
