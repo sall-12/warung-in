@@ -15,6 +15,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { normalizePhoneNumber, resolveProfileContact } from "@/lib/auth";
 import LoadingPopup from "@/components/LoadingPopup";
 import LogoutConfirmModal from "@/components/LogoutConfirmModal";
 import StatusBanner, { type StatusMessage } from "@/components/StatusBanner";
@@ -50,8 +51,10 @@ const ACCOUNT_MENUS: AccountMenu[] = [
 export default function AkunPage() {
   const router = useRouter();
   const [userId, setUserId] = useState<string | null>(null);
+  const [profileKeys, setProfileKeys] = useState<string[]>([]);
   const [profile, setProfile] = useState({
     nama: "",
+    noHp: "",
     email: "",
   });
 
@@ -78,26 +81,25 @@ export default function AkunPage() {
       } = await supabase.auth.getUser();
 
       if (!user) {
-        router.replace("/login");
+        if (isMounted) router.replace("/login");
         return;
       }
 
       const { data } = await supabase
         .from("profiles")
-        .select("nama, email")
+        .select("*")
         .eq("id", user.id)
-        .single();
+        .maybeSingle();
 
       if (isMounted) {
+        const contact = resolveProfileContact(user, data);
         const loadedProfile = {
-          nama:
-            data?.nama ||
-            user.user_metadata?.nama ||
-            user.email?.split("@")[0] ||
-            "",
-          email: data?.email || user.email || "",
+          nama: contact.nama || "Pelanggan",
+          noHp: contact.noHp,
+          email: contact.email,
         };
         setUserId(user.id);
+        setProfileKeys(data ? Object.keys(data) : ["nama", "no_hp", "email"]);
         setProfile(loadedProfile);
         setFormData(loadedProfile);
         if (window.location.hash === "#profil") {
@@ -151,9 +153,30 @@ export default function AkunPage() {
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!userId || !formData.nama.trim()) return;
+    if (!userId || !formData.nama.trim() || !formData.noHp.trim() || isLoading) {
+      return;
+    }
 
     const updatedNama = formData.nama.trim();
+    const updatedNoHp = normalizePhoneNumber(formData.noHp);
+    const updatedEmail = formData.email.trim().toLowerCase();
+
+    if (updatedNoHp.length < 9) {
+      setStatusMsg({
+        type: "error",
+        text: "Masukkan nomor HP yang valid (minimal 9 digit).",
+      });
+      return;
+    }
+
+    if (updatedEmail && !updatedEmail.includes("@")) {
+      setStatusMsg({
+        type: "error",
+        text: "Format email opsional tidak valid.",
+      });
+      return;
+    }
+
     setStatusMsg(null);
     setLoadingMsg({
       title: "Menyimpan Profil...",
@@ -161,33 +184,62 @@ export default function AkunPage() {
     });
     setIsLoading(true);
 
-    const { error } = await supabase
-      .from("profiles")
-      .update({ nama: updatedNama })
-      .eq("id", userId);
+    try {
+      const profileUpdates: Record<string, string | null> = {};
+      if (profileKeys.includes("nama")) profileUpdates.nama = updatedNama;
+      if (profileKeys.includes("full_name"))
+        profileUpdates.full_name = updatedNama;
+      if (profileKeys.includes("no_hp")) profileUpdates.no_hp = updatedNoHp;
+      if (profileKeys.includes("phone")) profileUpdates.phone = updatedNoHp;
+      if (profileKeys.includes("email"))
+        profileUpdates.email = updatedEmail || null;
 
-    await supabase.auth.updateUser({
-      data: { nama: updatedNama },
-    });
+      if (Object.keys(profileUpdates).length > 0) {
+        const { error } = await supabase
+          .from("profiles")
+          .update(profileUpdates)
+          .eq("id", userId);
 
-    setIsLoading(false);
+        if (error) {
+          setStatusMsg({
+            type: "error",
+            text: "Gagal memperbarui profil. Silakan coba lagi.",
+          });
+          return;
+        }
+      }
 
-    if (error) {
-      setStatusMsg({
-        type: "error",
-        text: "Gagal memperbarui nama profil. Silakan coba lagi.",
+      const { error: authError } = await supabase.auth.updateUser({
+        data: {
+          nama: updatedNama,
+          no_hp: updatedNoHp,
+          email_opsional: updatedEmail || null,
+        },
       });
-      return;
-    }
 
-    const updatedProfile = { ...profile, nama: updatedNama };
-    setProfile(updatedProfile);
-    setFormData(updatedProfile);
-    setIsEditing(false);
-    setStatusMsg({
-      type: "success",
-      text: "Profil berhasil diperbarui.",
-    });
+      if (authError) {
+        setStatusMsg({
+          type: "error",
+          text: "Profil tersimpan, namun metadata akun gagal diperbarui.",
+        });
+        return;
+      }
+
+      const updatedProfile = {
+        nama: updatedNama,
+        noHp: updatedNoHp,
+        email: updatedEmail,
+      };
+      setProfile(updatedProfile);
+      setFormData(updatedProfile);
+      setIsEditing(false);
+      setStatusMsg({
+        type: "success",
+        text: "Profil berhasil diperbarui.",
+      });
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const handleCancelEdit = () => {
@@ -203,8 +255,12 @@ export default function AkunPage() {
       subtitle: "Sedang mengakhiri sesi Anda.",
     });
     setIsLoading(true);
-    await supabase.auth.signOut();
-    router.replace("/login");
+    try {
+      await supabase.auth.signOut();
+      router.replace("/login");
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -342,14 +398,35 @@ export default function AkunPage() {
                       </div>
                     </div>
 
+                    <div className="py-3.5 grid grid-cols-1 sm:grid-cols-3 gap-1 sm:gap-4 items-center">
+                      <span className="text-gray-500 font-medium">
+                        Nomor HP
+                      </span>
+                      <div className="sm:col-span-2">
+                        {isFetching ? (
+                          <div className="h-4 w-36 bg-gray-200 rounded animate-pulse" />
+                        ) : (
+                          <span className="text-gray-900 font-semibold">
+                            {profile.noHp || "-"}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
                     <div className="pt-3.5 grid grid-cols-1 sm:grid-cols-3 gap-1 sm:gap-4 items-center">
-                      <span className="text-gray-500 font-medium">Email</span>
+                      <span className="text-gray-500 font-medium">
+                        Email <span className="text-gray-400">(Opsional)</span>
+                      </span>
                       <div className="sm:col-span-2">
                         {isFetching ? (
                           <div className="h-4 w-52 bg-gray-200 rounded animate-pulse" />
-                        ) : (
+                        ) : profile.email ? (
                           <span className="text-gray-900 font-semibold">
-                            {profile.email || "-"}
+                            {profile.email}
+                          </span>
+                        ) : (
+                          <span className="text-gray-400 font-normal">
+                            Belum diisi
                           </span>
                         )}
                       </div>
@@ -377,12 +454,33 @@ export default function AkunPage() {
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-center">
-                      <label className="text-gray-600 font-medium">Email</label>
+                      <label className="text-gray-600 font-medium">
+                        Nomor HP
+                      </label>
+                      <input
+                        type="tel"
+                        required
+                        value={formData.noHp}
+                        onChange={(e) =>
+                          setFormData({ ...formData, noHp: e.target.value })
+                        }
+                        placeholder="Contoh: 081234567890"
+                        className="sm:col-span-2 border border-gray-300 rounded-lg px-3 py-2 text-gray-900 focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-center">
+                      <label className="text-gray-600 font-medium">
+                        Email <span className="text-gray-400">(Opsional)</span>
+                      </label>
                       <input
                         type="email"
-                        disabled
                         value={formData.email}
-                        className="sm:col-span-2 border border-gray-200 bg-gray-100 rounded-lg px-3 py-2 text-gray-500 cursor-not-allowed"
+                        onChange={(e) =>
+                          setFormData({ ...formData, email: e.target.value })
+                        }
+                        placeholder="nama@email.com (boleh dikosongkan)"
+                        className="sm:col-span-2 border border-gray-300 rounded-lg px-3 py-2 text-gray-900 focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100"
                       />
                     </div>
 

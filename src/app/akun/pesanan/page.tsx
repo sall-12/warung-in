@@ -483,24 +483,6 @@ export default function AkunPesananPage() {
               <p className="text-xs text-gray-400 mb-4">
                 {selectedOrder.tanggal} • {selectedOrder.waktu}
               </p>
-
-              <div className="bg-amber-50/50 border border-amber-100 rounded-xl p-3.5 mb-4 space-y-2">
-                {selectedOrder.items.map((item, idx) => (
-                  <div
-                    key={idx}
-                    className="flex justify-between text-xs sm:text-sm"
-                  >
-                    <span className="text-gray-800 font-medium">
-                      {item.nama}{" "}
-                      <span className="text-gray-500">x{item.qty}</span>
-                    </span>
-                    <span className="font-bold text-gray-900">
-                      {formatRupiah(item.harga * item.qty)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-
               <div className="space-y-2.5 text-xs text-gray-600 mb-4">
                 <div className="flex items-start gap-2">
                   <MapPin className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
@@ -528,6 +510,23 @@ export default function AkunPesananPage() {
                     </strong>
                   </span>
                 </div>
+              </div>
+
+              <div className="bg-amber-50/50 border border-amber-100 rounded-xl p-3.5 mb-4 space-y-2">
+                {selectedOrder.items.map((item, idx) => (
+                  <div
+                    key={idx}
+                    className="flex justify-between text-xs sm:text-sm"
+                  >
+                    <span className="text-gray-800 font-medium">
+                      {item.nama}{" "}
+                      <span className="text-gray-500">x{item.qty}</span>
+                    </span>
+                    <span className="font-bold text-gray-900">
+                      {formatRupiah(item.harga * item.qty)}
+                    </span>
+                  </div>
+                ))}
               </div>
 
               {selectedOrder.metodePembayaran !== "COD" &&

@@ -6,6 +6,7 @@ import Link from "next/link";
 import Image from "next/image";
 import {
   User,
+  Phone,
   Mail,
   Lock,
   Eye,
@@ -15,13 +16,18 @@ import {
   ChevronLeft,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
-import { getSafeRedirectPath } from "@/lib/auth";
+import {
+  getSafeRedirectPath,
+  normalizePhoneNumber,
+  phoneToFallbackEmail,
+} from "@/lib/auth";
 import LoadingPopup from "@/components/LoadingPopup";
 
 export default function RegisterPage() {
   const router = useRouter();
   const [nama, setNama] = useState("");
-  const [email, setEmail] = useState("");
+  const [noHp, setNoHp] = useState("");
+  const [optionalEmail, setOptionalEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -36,8 +42,22 @@ export default function RegisterPage() {
     setErrorMsg("");
     setSuccessMsg("");
 
-    if (!nama.trim()) {
+    const trimmedNama = nama.trim();
+    const normalizedPhone = normalizePhoneNumber(noHp);
+    const trimmedOptionalEmail = optionalEmail.trim().toLowerCase();
+
+    if (!trimmedNama) {
       setErrorMsg("Nama lengkap wajib diisi.");
+      return;
+    }
+
+    if (normalizedPhone.length < 9) {
+      setErrorMsg("Masukkan nomor HP yang valid (minimal 9 digit).");
+      return;
+    }
+
+    if (trimmedOptionalEmail && !trimmedOptionalEmail.includes("@")) {
+      setErrorMsg("Format email opsional tidak valid.");
       return;
     }
 
@@ -53,49 +73,86 @@ export default function RegisterPage() {
 
     setIsLoading(true);
 
-    const { data, error } = await supabase.auth.signUp({
-      email: email.trim(),
-      password,
-      options: {
-        data: {
-          nama: nama.trim(),
-          role: "pembeli",
-        },
-      },
-    });
-
-    setIsLoading(false);
-
-    if (error) {
-      if (error.message.toLowerCase().includes("already registered")) {
-        setErrorMsg("Email ini sudah terdaftar. Silakan langsung masuk.");
-      } else {
-        setErrorMsg(error.message || "Gagal mendaftar. Silakan coba lagi.");
-      }
-      return;
-    }
-
-    const redirectTo = getSafeRedirectPath("");
-
-    // Jika sesi langsung aktif (tanpa perlu konfirmasi email), langsung masuk
-    if (data.session) {
-      if (redirectTo) {
-        router.replace(redirectTo);
-      } else {
-        router.replace("/");
-      }
-      router.refresh();
-      return;
-    }
-
-    setSuccessMsg(
-      "Pendaftaran berhasil! Silakan periksa email Anda untuk verifikasi atau masuk ke akun."
-    );
-    setTimeout(() => {
-      router.push(
-        redirectTo ? `/login?redirect=${encodeURIComponent(redirectTo)}` : "/login"
+    try {
+      // Pastikan nomor HP belum terdaftar pada akun lain
+      const { data: existingPhoneEmail } = await supabase.rpc(
+        "get_auth_email_by_phone",
+        { p_phone: normalizedPhone }
       );
-    }, 1500);
+
+      if (
+        typeof existingPhoneEmail === "string" &&
+        existingPhoneEmail.includes("@")
+      ) {
+        setErrorMsg("Nomor HP ini sudah terdaftar. Silakan langsung masuk.");
+        return;
+      }
+
+      const authEmail =
+        trimmedOptionalEmail || phoneToFallbackEmail(normalizedPhone);
+
+      const { data, error } = await supabase.auth.signUp({
+        email: authEmail,
+        password,
+        options: {
+          data: {
+            nama: trimmedNama,
+            no_hp: normalizedPhone,
+            email_opsional: trimmedOptionalEmail || null,
+            role: "pembeli",
+          },
+        },
+      });
+
+      if (error) {
+        if (error.message.toLowerCase().includes("already registered")) {
+          setErrorMsg(
+            "Nomor HP atau email ini sudah terdaftar. Silakan langsung masuk."
+          );
+        } else {
+          setErrorMsg(error.message || "Gagal mendaftar. Silakan coba lagi.");
+        }
+        return;
+      }
+
+      if (data.user) {
+        await supabase.from("profiles").upsert({
+          id: data.user.id,
+          nama: trimmedNama,
+          no_hp: normalizedPhone,
+          email: trimmedOptionalEmail || null,
+          role: "pembeli",
+        });
+      }
+
+      const redirectTo = getSafeRedirectPath("");
+
+      // Jika sesi langsung aktif (tanpa perlu konfirmasi email), langsung masuk
+      if (data.session) {
+        if (redirectTo) {
+          router.replace(redirectTo);
+        } else {
+          router.replace("/");
+        }
+        router.refresh();
+        return;
+      }
+
+      setSuccessMsg(
+        "Pendaftaran berhasil! Silakan masuk menggunakan nomor HP Anda."
+      );
+      setTimeout(() => {
+        router.push(
+          redirectTo
+            ? `/login?redirect=${encodeURIComponent(redirectTo)}`
+            : "/login"
+        );
+      }, 1500);
+    } catch {
+      setErrorMsg("Terjadi kesalahan jaringan. Silakan coba lagi.");
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -167,19 +224,37 @@ export default function RegisterPage() {
               </div>
             </div>
 
-            {/* Email */}
+            {/* Nomor HP */}
             <div>
               <label className="block text-xs sm:text-sm font-semibold text-gray-700 mb-1.5">
-                Alamat Email
+                Nomor HP
+              </label>
+              <div className="relative">
+                <Phone className="w-4 h-4 text-gray-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="tel"
+                  required
+                  value={noHp}
+                  onChange={(e) => setNoHp(e.target.value)}
+                  placeholder="081234567890"
+                  className="w-full bg-[#f4f7fa] focus:bg-white border border-gray-200 focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 rounded-full py-3 pl-11 pr-4 text-xs sm:text-sm text-gray-800 placeholder:text-gray-400 focus:outline-none transition"
+                />
+              </div>
+            </div>
+
+            {/* Email (Opsional) */}
+            <div>
+              <label className="block text-xs sm:text-sm font-semibold text-gray-700 mb-1.5">
+                Email{" "}
+                <span className="text-gray-400 font-normal">(Opsional)</span>
               </label>
               <div className="relative">
                 <Mail className="w-4 h-4 text-gray-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="contoh@gmail.com"
+                  value={optionalEmail}
+                  onChange={(e) => setOptionalEmail(e.target.value)}
+                  placeholder="contoh@gmail.com (boleh dikosongkan)"
                   className="w-full bg-[#f4f7fa] focus:bg-white border border-gray-200 focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 rounded-full py-3 pl-11 pr-4 text-xs sm:text-sm text-gray-800 placeholder:text-gray-400 focus:outline-none transition"
                 />
               </div>
@@ -246,7 +321,7 @@ export default function RegisterPage() {
             <div className="pt-2">
               <button
                 type="submit"
-                className="w-full bg-yellow-400 hover:bg-yellow-500 active:scale-[0.99] text-white font-bold text-xs sm:text-sm py-3 rounded-full transition shadow-xs cursor-pointer"
+                className="w-full bg-amber-500 hover:bg-yellow-400 active:scale-[0.99] text-white font-bold text-xs sm:text-sm py-3 rounded-full transition shadow-xs cursor-pointer"
               >
                 Daftar
               </button>

@@ -903,7 +903,7 @@ export default function CheckoutPage() {
       </main>
 
       {/* Sticky Bottom Bar */}
-      <div className="fixed bottom-0 left-0 right-0 bg-yellow-400 z-40 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.1)]">
+      <div className="fixed bottom-0 left-0 right-0 bg-amber-500 z-40 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.1)]">
         <div className="max-w-7xl mx-auto flex items-center justify-between h-[72px]">
           <div className="flex flex-col text-white justify-center pl-6 sm:pl-16 md:pl-12">
             <span className="text-[11px] md:text-sm font-medium opacity-90 leading-tight">
@@ -919,7 +919,7 @@ export default function CheckoutPage() {
               type="button"
               onClick={handleCreateOrder}
               disabled={isSubmitting || checkoutItems.length === 0}
-              className="w-full h-full bg-yellow-500 hover:bg-yellow-600 disabled:opacity-70 text-white px-6 md:px-10 font-bold text-sm md:text-base transition cursor-pointer flex items-center justify-center min-w-[130px] md:min-w-[200px] md:py-2.5 md:rounded-full md:shadow-sm"
+              className="w-full h-full bg-yellow-400 hover:bg-yellow-500 disabled:opacity-70 text-white px-6 md:px-10 font-bold text-sm md:text-base transition cursor-pointer flex items-center justify-center min-w-[130px] md:min-w-[200px] md:py-2.5 md:rounded-full md:shadow-sm"
             >
               Buat Pesanan
             </button>
@@ -1033,7 +1033,7 @@ export default function CheckoutPage() {
             <button
               type="button"
               onClick={openAddAddressModal}
-              className="w-full py-2.5 px-4 rounded-full border border-dashed border-yellow-400 bg-yellow-50/60 hover:bg-yellow-100/70 text-amber-700 font-bold text-xs sm:text-sm transition flex items-center justify-center gap-1.5 cursor-pointer"
+              className="w-full py-2.5 px-4 rounded-full border border-dashed border-amber-400 bg-amber-50/60 hover:bg-amber-100/70 text-amber-700 font-bold text-xs sm:text-sm transition flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-4 h-4 stroke-[2.5]" />
               <span>Tambah Alamat Baru</span>

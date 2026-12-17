@@ -13,14 +13,13 @@ import {
   RotateCcw,
   Ban,
   XCircle,
-  ChevronLeft,
-  ChevronRight,
+  Calendar,
 } from "lucide-react";
 import LoadingPopup from "@/components/LoadingPopup";
 import AdminSidebar from "@/components/AdminSidebar";
 import PaymentMethodTag from "@/components/PaymentMethodTag";
 import { formatRupiah } from "@/lib/format";
-import { NAMA_BULAN, matchesMonthYear } from "@/lib/date";
+import { NAMA_BULAN } from "@/lib/date";
 import {
   SharedOrder,
   AdminOrderStatus,
@@ -33,7 +32,20 @@ import {
   subscribeOrders,
 } from "@/lib/orderStore";
 
-const INITIAL_DATE = new Date();
+const NAMA_BULAN_PENDEK = [
+  "jan",
+  "feb",
+  "mar",
+  "apr",
+  "mei",
+  "jun",
+  "jul",
+  "agu",
+  "sep",
+  "okt",
+  "nov",
+  "des",
+];
 
 const ALASAN_TOLAK_CEPAT = [
   "Foto bukti transfer buram / tidak terbaca",
@@ -48,6 +60,42 @@ const ALASAN_GAGAL_CEPAT = [
   "Pembeli tidak dapat dihubungi / alamat tidak valid",
   "Permintaan pembatalan dari pembeli",
 ];
+
+function parseIndoDateToISO(tanggalStr: string): string {
+  const trimmed = String(tanggalStr || "").trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+
+  const slashMatch = trimmed.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+  if (slashMatch) {
+    const day = Number(slashMatch[1]);
+    const month = Number(slashMatch[2]);
+    const year = Number(slashMatch[3]);
+    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+      return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(
+        2,
+        "0"
+      )}`;
+    }
+  }
+
+  const clean = trimmed.includes(",") ? trimmed.split(",")[1].trim() : trimmed;
+  const parts = clean.split(/\s+/);
+  if (parts.length >= 3) {
+    const day = Number(parts[0]);
+    const rawMonth = parts[1].toLowerCase();
+    let monthIdx = NAMA_BULAN.findIndex((m) => m.toLowerCase() === rawMonth);
+    if (monthIdx === -1) {
+      monthIdx = NAMA_BULAN_PENDEK.findIndex((m) => rawMonth.startsWith(m));
+    }
+    const year = Number(parts[2]);
+    if (!Number.isNaN(day) && monthIdx !== -1 && !Number.isNaN(year)) {
+      return `${year}-${String(monthIdx + 1).padStart(2, "0")}-${String(
+        day
+      ).padStart(2, "0")}`;
+    }
+  }
+  return "";
+}
 
 export default function AdminPesananPage() {
   const orders = useSyncExternalStore(
@@ -64,9 +112,7 @@ export default function AdminPesananPage() {
     "ALL" | "MASUK" | "PROSES" | "SELESAI" | "GAGAL"
   >("ALL");
 
-  const [selectedMonth, setSelectedMonth] = useState(INITIAL_DATE.getMonth());
-  const [selectedYear, setSelectedYear] = useState(INITIAL_DATE.getFullYear());
-  const [isAllMonths, setIsAllMonths] = useState(false);
+  const [filterTanggal, setFilterTanggal] = useState("");
 
   const [detailOrder, setDetailOrder] = useState<SharedOrder | null>(null);
   const [paymentModalOrder, setPaymentModalOrder] =
@@ -110,46 +156,26 @@ export default function AdminPesananPage() {
     setDetailOrder(null);
   };
 
-  const handlePrevMonth = () => {
-    setIsAllMonths(false);
-    if (selectedMonth === 0) {
-      setSelectedMonth(11);
-      setSelectedYear((prev) => prev - 1);
-    } else {
-      setSelectedMonth((prev) => prev - 1);
-    }
-  };
+  const ordersByDate = filterTanggal
+    ? orders.filter(
+        (order) => parseIndoDateToISO(order.tanggal) === filterTanggal
+      )
+    : orders;
 
-  const handleNextMonth = () => {
-    setIsAllMonths(false);
-    if (selectedMonth === 11) {
-      setSelectedMonth(0);
-      setSelectedYear((prev) => prev + 1);
-    } else {
-      setSelectedMonth((prev) => prev + 1);
-    }
-  };
-
-  const ordersInPeriod = isAllMonths
-    ? orders
-    : orders.filter((order) =>
-        matchesMonthYear(order.tanggal, selectedMonth, selectedYear)
-      );
-
-  const countMasuk = ordersInPeriod.filter((o) =>
+  const countMasuk = ordersByDate.filter((o) =>
     ["Pesanan Masuk", "Bukti Ditolak"].includes(o.adminStatus)
   ).length;
-  const countProses = ordersInPeriod.filter((o) =>
+  const countProses = ordersByDate.filter((o) =>
     ["Dikonfirmasi", "Diproses", "Sedang Diantar"].includes(o.adminStatus)
   ).length;
-  const countSelesai = ordersInPeriod.filter(
+  const countSelesai = ordersByDate.filter(
     (o) => o.adminStatus === "Selesai"
   ).length;
-  const countGagal = ordersInPeriod.filter(
+  const countGagal = ordersByDate.filter(
     (o) => o.adminStatus === "Gagal"
   ).length;
 
-  const displayedOrders = ordersInPeriod.filter((order) => {
+  const displayedOrders = ordersByDate.filter((order) => {
     if (filterGroup === "MASUK")
       return ["Pesanan Masuk", "Bukti Ditolak"].includes(order.adminStatus);
     if (filterGroup === "PROSES")
@@ -465,30 +491,27 @@ export default function AdminPesananPage() {
             </button>
           </div>
 
-          {/* Filter Bulan & Tahun */}
+          {/* Filter Tanggal (Disamakan dengan halaman Pencatatan) */}
           <div className="flex flex-wrap items-center justify-between gap-2.5 mb-5">
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex items-center bg-white border border-gray-200 rounded-full px-2 py-1 shadow-2xs">
+            <div className="inline-flex items-center gap-1.5 bg-white border border-gray-200 hover:border-yellow-400 rounded-full px-3.5 py-1.5 text-xs text-gray-700 shadow-2xs transition">
+              <Calendar className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+              <input
+                type="date"
+                aria-label="Filter Tanggal"
+                value={filterTanggal}
+                onChange={(e) => setFilterTanggal(e.target.value)}
+                className="bg-transparent text-xs font-medium text-gray-700 focus:outline-none cursor-pointer"
+              />
+              {filterTanggal && (
                 <button
                   type="button"
-                  onClick={handlePrevMonth}
-                  aria-label="Bulan sebelumnya"
-                  className="w-7 h-7 rounded-full hover:bg-gray-100 flex items-center justify-center text-gray-600 transition cursor-pointer"
+                  onClick={() => setFilterTanggal("")}
+                  aria-label="Reset tanggal"
+                  className="text-gray-400 hover:text-red-500 cursor-pointer"
                 >
-                  <ChevronLeft className="w-4 h-4" />
+                  <X className="w-3.5 h-3.5" />
                 </button>
-                <span className="px-3 text-xs sm:text-sm font-bold text-gray-800 min-w-[125px] text-center select-none">
-                  {NAMA_BULAN[selectedMonth]} {selectedYear}
-                </span>
-                <button
-                  type="button"
-                  onClick={handleNextMonth}
-                  aria-label="Bulan berikutnya"
-                  className="w-7 h-7 rounded-full hover:bg-gray-100 flex items-center justify-center text-gray-600 transition cursor-pointer"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
+              )}
             </div>
 
             <span className="text-xs text-gray-500 font-medium">
@@ -516,124 +539,136 @@ export default function AdminPesananPage() {
           )}
 
           {/* Grid Kartu Pesanan */}
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-            {displayedOrders.map((order) => (
-              <div
-                key={order.id}
-                className="bg-white rounded-2xl border border-gray-200/80 p-5 shadow-2xs flex flex-col justify-between"
-              >
-                <div>
-                  <div className="flex items-start justify-between gap-2 mb-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-11 h-11 rounded-xl bg-amber-50 border border-amber-200/70 text-amber-700 font-extrabold text-base flex items-center justify-center shrink-0">
-                        {order.customerName.charAt(0).toUpperCase()}
+          {displayedOrders.length === 0 ? (
+            <div className="bg-white rounded-2xl border border-gray-200/80 p-12 text-center shadow-2xs">
+              <p className="text-sm font-semibold text-gray-600">
+                Belum ada pesanan ditemukan
+              </p>
+              <p className="text-xs text-gray-400 mt-1">
+                Coba ubah atau reset filter tanggal di atas untuk melihat
+                semua pesanan.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+              {displayedOrders.map((order) => (
+                <div
+                  key={order.id}
+                  className="bg-white rounded-2xl border border-gray-200/80 p-5 shadow-2xs flex flex-col justify-between"
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-2 mb-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-11 h-11 rounded-xl bg-amber-50 border border-amber-200/70 text-amber-700 font-extrabold text-base flex items-center justify-center shrink-0">
+                          {order.customerName.charAt(0).toUpperCase()}
+                        </div>
+                        <div className="min-w-0">
+                          <h3 className="text-sm font-bold text-gray-900 leading-tight truncate">
+                            {order.customerName}
+                          </h3>
+                          <p className="text-xs font-mono font-semibold text-gray-500 mt-0.5">
+                            {order.id}
+                          </p>
+                        </div>
                       </div>
-                      <div className="min-w-0">
-                        <h3 className="text-sm font-bold text-gray-900 leading-tight truncate">
-                          {order.customerName}
-                        </h3>
-                        <p className="text-xs font-mono font-semibold text-gray-500 mt-0.5">
-                          {order.id}
-                        </p>
-                      </div>
+
+                      <span
+                        className={`px-3 py-1 rounded-full text-[11px] font-bold border whitespace-nowrap shrink-0 ${getStatusBadgeStyle(
+                          order.adminStatus
+                        )}`}
+                      >
+                        {order.adminStatus === "Gagal"
+                          ? "Ditolak / Gagal"
+                          : order.adminStatus}
+                      </span>
                     </div>
 
-                    <span
-                      className={`px-3 py-1 rounded-full text-[11px] font-bold border whitespace-nowrap shrink-0 ${getStatusBadgeStyle(
-                        order.adminStatus
-                      )}`}
-                    >
-                      {order.adminStatus === "Gagal"
-                        ? "Ditolak / Gagal"
-                        : order.adminStatus}
-                    </span>
-                  </div>
+                    {order.adminStatus === "Bukti Ditolak" &&
+                      order.alasanPenolakan && (
+                        <div className="mb-3 rounded-xl bg-orange-50 border border-orange-200 px-3 py-2 text-[11px] text-orange-800 flex items-start gap-2">
+                          <AlertTriangle className="w-3.5 h-3.5 text-orange-500 shrink-0 mt-0.5" />
+                          <span>
+                            <strong>Bukti Ditolak:</strong>{" "}
+                            {order.alasanPenolakan}
+                          </span>
+                        </div>
+                      )}
 
-                  {order.adminStatus === "Bukti Ditolak" &&
-                    order.alasanPenolakan && (
-                      <div className="mb-3 rounded-xl bg-orange-50 border border-orange-200 px-3 py-2 text-[11px] text-orange-800 flex items-start gap-2">
-                        <AlertTriangle className="w-3.5 h-3.5 text-orange-500 shrink-0 mt-0.5" />
+                    {order.adminStatus === "Gagal" && order.alasanGagal && (
+                      <div className="mb-3 rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-[11px] text-red-700 flex items-start gap-2">
+                        <Ban className="w-3.5 h-3.5 text-red-500 shrink-0 mt-0.5" />
                         <span>
-                          <strong>Bukti Ditolak:</strong>{" "}
-                          {order.alasanPenolakan}
+                          <strong>Alasan Penolakan:</strong> {order.alasanGagal}
                         </span>
                       </div>
                     )}
 
-                  {order.adminStatus === "Gagal" && order.alasanGagal && (
-                    <div className="mb-3 rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-[11px] text-red-700 flex items-start gap-2">
-                      <Ban className="w-3.5 h-3.5 text-red-500 shrink-0 mt-0.5" />
-                      <span>
-                        <strong>Alasan Penolakan:</strong> {order.alasanGagal}
+                    <div className="flex items-center gap-2 mb-3">
+                      <PaymentMethodTag method={order.metodePembayaran} />
+                      <span className="px-2.5 py-0.5 rounded-md bg-gray-100 border border-gray-200/80 text-gray-700 text-[11px] font-semibold">
+                        {order.opsiPengiriman}
                       </span>
                     </div>
-                  )}
 
-                  <div className="flex items-center gap-2 mb-3">
-                    <PaymentMethodTag method={order.metodePembayaran} />
-                    <span className="px-2.5 py-0.5 rounded-md bg-gray-100 border border-gray-200/80 text-gray-700 text-[11px] font-semibold">
-                      {order.opsiPengiriman}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center justify-between text-[11px] text-gray-500 pb-3 mb-3 border-b border-gray-100">
-                    <span>{order.tanggal}</span>
-                    <span>{order.waktu}</span>
-                  </div>
-
-                  <div className="mb-4">
-                    <div className="grid grid-cols-12 text-[11px] font-semibold text-gray-400 mb-2">
-                      <div className="col-span-6">Item</div>
-                      <div className="col-span-2 text-center">Qty</div>
-                      <div className="col-span-4 text-right">Harga</div>
+                    <div className="flex items-center justify-between text-[11px] text-gray-500 pb-3 mb-3 border-b border-gray-100">
+                      <span>{order.tanggal}</span>
+                      <span>{order.waktu}</span>
                     </div>
 
-                    <div className="space-y-1.5 text-xs text-gray-700 max-h-28 overflow-y-auto pr-1">
-                      {order.items.map((item, idx) => (
-                        <div
-                          key={idx}
-                          className="grid grid-cols-12 items-center gap-1"
-                        >
-                          <div className="col-span-6 truncate font-medium text-gray-800">
-                            {item.nama}
+                    <div className="mb-4">
+                      <div className="grid grid-cols-12 text-[11px] font-semibold text-gray-400 mb-2">
+                        <div className="col-span-6">Item</div>
+                        <div className="col-span-2 text-center">Qty</div>
+                        <div className="col-span-4 text-right">Harga</div>
+                      </div>
+
+                      <div className="space-y-1.5 text-xs text-gray-700 max-h-28 overflow-y-auto pr-1">
+                        {order.items.map((item, idx) => (
+                          <div
+                            key={idx}
+                            className="grid grid-cols-12 items-center gap-1"
+                          >
+                            <div className="col-span-6 truncate font-medium text-gray-800">
+                              {item.nama}
+                            </div>
+                            <div className="col-span-2 text-center text-gray-600">
+                              {item.qty}
+                            </div>
+                            <div className="col-span-4 text-right font-medium text-gray-800">
+                              {formatRupiah(item.harga * item.qty)}
+                            </div>
                           </div>
-                          <div className="col-span-2 text-center text-gray-600">
-                            {item.qty}
-                          </div>
-                          <div className="col-span-4 text-right font-medium text-gray-800">
-                            {formatRupiah(item.harga * item.qty)}
-                          </div>
-                        </div>
-                      ))}
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="pt-3 border-t border-gray-100">
+                    <div className="flex items-center justify-between mb-4">
+                      <span className="text-xs font-extrabold text-gray-800 tracking-wide">
+                        TOTAL
+                      </span>
+                      <span className="text-sm font-extrabold text-gray-900">
+                        {formatRupiah(order.subtotal)}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2.5 items-center">
+                      <button
+                        type="button"
+                        onClick={() => openDetailModal(order)}
+                        className="w-full py-2.5 px-3 rounded-full border border-gray-300 hover:border-gray-400 hover:bg-gray-50 text-gray-700 font-semibold text-xs whitespace-nowrap transition cursor-pointer"
+                      >
+                        Details
+                      </button>
+
+                      {renderPrimaryAction(order)}
                     </div>
                   </div>
                 </div>
-
-                <div className="pt-3 border-t border-gray-100">
-                  <div className="flex items-center justify-between mb-4">
-                    <span className="text-xs font-extrabold text-gray-800 tracking-wide">
-                      TOTAL
-                    </span>
-                    <span className="text-sm font-extrabold text-gray-900">
-                      {formatRupiah(order.subtotal)}
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2.5 items-center">
-                    <button
-                      type="button"
-                      onClick={() => openDetailModal(order)}
-                      className="w-full py-2.5 px-3 rounded-full border border-gray-300 hover:border-gray-400 hover:bg-gray-50 text-gray-700 font-semibold text-xs whitespace-nowrap transition cursor-pointer"
-                    >
-                      Details
-                    </button>
-
-                    {renderPrimaryAction(order)}
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </main>
       </div>
 

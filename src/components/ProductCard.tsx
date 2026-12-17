@@ -1,9 +1,14 @@
+"use client";
+
+import { useState } from "react";
 import Image from "next/image";
-import { Plus } from "lucide-react";
+import { Minus, Plus, ShoppingCart } from "lucide-react";
+import { useCart } from "@/context/CartContext";
 import { formatRupiah, resolveImageSrc } from "@/lib/format";
 
 interface ProductCardProps {
   product: {
+    id: string | number;
     nama: string;
     harga: number;
     stok: number;
@@ -18,8 +23,28 @@ export default function ProductCard({
   showAddButton,
   onAdd,
 }: ProductCardProps) {
+  const { updateQty } = useCart();
+  const [qty, setQty] = useState(1);
+
   const imageSrc = resolveImageSrc(product.gambar_url);
   const isHabis = product.stok <= 0;
+
+  const handleDecrease = () => {
+    setQty((prev) => Math.max(1, prev - 1));
+  };
+
+  const handleIncrease = () => {
+    setQty((prev) => Math.min(product.stok, prev + 1));
+  };
+
+  const handleAddWithQty = () => {
+    if (isHabis) return;
+    onAdd();
+    if (qty > 1) {
+      updateQty(product.id, qty - 1);
+    }
+    setQty(1);
+  };
 
   return (
     <div
@@ -61,7 +86,7 @@ export default function ProductCard({
           {product.nama}
         </h3>
         <p
-          className={`text-xs sm:text-sm font-bold mb-2 sm:mb-3 ${
+          className={`text-xs sm:text-sm font-bold mb-1.5 sm:mb-2 ${
             isHabis ? "text-gray-500" : "text-gray-900"
           }`}
         >
@@ -69,9 +94,9 @@ export default function ProductCard({
         </p>
       </div>
 
-      <div className="flex items-center justify-between gap-2 pt-1">
+      <div className="space-y-1.5 pt-1">
         {isHabis ? (
-          <span className="px-2 py-0.5 rounded-full bg-red-50 border border-red-200 text-red-600 text-[10px] sm:text-xs font-bold">
+          <span className="inline-block px-2 py-0.5 rounded-full bg-red-50 border border-red-200 text-red-600 text-[10px] sm:text-xs font-bold">
             Stok Habis
           </span>
         ) : (
@@ -81,15 +106,51 @@ export default function ProductCard({
         )}
 
         {showAddButton && (
-          <button
-            type="button"
-            disabled={isHabis}
-            onClick={onAdd}
-            aria-label={`Tambah ${product.nama}`}
-            className="w-7 h-7 sm:w-8 sm:h-8 bg-yellow-400 disabled:bg-gray-300 text-white rounded-full flex items-center justify-center hover:bg-yellow-500 transition shadow-sm cursor-pointer disabled:cursor-not-allowed shrink-0"
-          >
-            <Plus className="w-4 h-4 stroke-[2.5]" />
-          </button>
+          <div className="flex items-center justify-between gap-1.5">
+            {/* Pengatur Jumlah (- [qty] +) di sisi kiri */}
+            <div
+              className={`inline-flex items-center gap-1 border rounded-full p-0.5 ${
+                isHabis
+                  ? "border-gray-200 bg-gray-100"
+                  : "border-gray-200 bg-gray-50"
+              }`}
+            >
+              <button
+                type="button"
+                disabled={isHabis || qty <= 1}
+                onClick={handleDecrease}
+                aria-label={`Kurangi jumlah ${product.nama}`}
+                className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-white hover:bg-gray-100 disabled:opacity-40 text-gray-700 flex items-center justify-center transition cursor-pointer disabled:cursor-not-allowed"
+              >
+                <Minus className="w-2.5 h-2.5 sm:w-3 sm:h-3 stroke-[2.5]" />
+              </button>
+
+              <span className="min-w-[16px] sm:min-w-[20px] text-center text-[11px] sm:text-xs font-bold text-gray-900">
+                {isHabis ? 0 : qty}
+              </span>
+
+              <button
+                type="button"
+                disabled={isHabis || qty >= product.stok}
+                onClick={handleIncrease}
+                aria-label={`Tambah jumlah ${product.nama}`}
+                className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-white hover:bg-gray-100 disabled:opacity-40 text-gray-700 flex items-center justify-center transition cursor-pointer disabled:cursor-not-allowed"
+              >
+                <Plus className="w-2.5 h-2.5 sm:w-3 sm:h-3 stroke-[2.5]" />
+              </button>
+            </div>
+
+            {/* Tombol Tambah ke Keranjang di sisi kanan */}
+            <button
+              type="button"
+              disabled={isHabis}
+              onClick={handleAddWithQty}
+              aria-label={`Tambah ${qty} ${product.nama} ke keranjang`}
+              className="w-7 h-7 sm:w-8 sm:h-8 bg-amber-400 hover:bg-amber-500 disabled:bg-gray-300 text-white rounded-full flex items-center justify-center transition shadow-sm active:scale-95 cursor-pointer disabled:cursor-not-allowed shrink-0"
+            >
+              <ShoppingCart className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[2.3]" />
+            </button>
+          </div>
         )}
       </div>
     </div>

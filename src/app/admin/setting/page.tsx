@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ChevronRight,
@@ -10,16 +10,28 @@ import {
   AlertCircle,
   Eye,
   EyeOff,
+  ShieldCheck,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import LoadingPopup from "@/components/LoadingPopup";
 import AdminSidebar from "@/components/AdminSidebar";
 import StatusBanner, { type StatusMessage } from "@/components/StatusBanner";
 
+type PasswordModalStep = "VERIFY_CURRENT" | "VERIFY_OTP" | "NEW_PASSWORD";
+
+function maskEmail(email: string): string {
+  const [local, domain] = email.split("@");
+  if (!local || !domain) return email;
+  return `${local.slice(0, 4)}******@${domain}`;
+}
+
 export default function AdminSettingPage() {
   const router = useRouter();
+  const otpInputRefs = useRef<(HTMLInputElement | null)[]>([]);
+
   const [userId, setUserId] = useState<string | null>(null);
   const [profileKeys, setProfileKeys] = useState<string[]>([]);
+  const [authEmail, setAuthEmail] = useState("");
   const [profile, setProfile] = useState({
     nama: "",
     email: "",
@@ -28,7 +40,25 @@ export default function AdminSettingPage() {
   const [isEditing, setIsEditing] = useState(false);
   const [formData, setFormData] = useState(profile);
 
+  // State Modal Ganti & Lupa Kata Sandi
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
+  const [passwordStep, setPasswordStep] =
+    useState<PasswordModalStep>("VERIFY_CURRENT");
+
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+
+  const [otpDigits, setOtpDigits] = useState<string[]>([
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+  ]);
+  const [focusedOtpIndex, setFocusedOtpIndex] = useState<number | null>(null);
+  const [resendCooldown, setResendCooldown] = useState(0);
+
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showNewPassword, setShowNewPassword] = useState(false);
@@ -79,6 +109,7 @@ export default function AdminSettingPage() {
       };
 
       setUserId(user.id);
+      setAuthEmail(user.email ?? "");
       setProfileKeys(Object.keys(data));
       setProfile(loadedProfile);
       setFormData(loadedProfile);
@@ -91,6 +122,15 @@ export default function AdminSettingPage() {
       isMounted = false;
     };
   }, [router]);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = window.setTimeout(
+      () => setResendCooldown((prev) => Math.max(0, prev - 1)),
+      1000
+    );
+    return () => window.clearTimeout(timer);
+  }, [resendCooldown]);
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -148,6 +188,215 @@ export default function AdminSettingPage() {
     setIsEditing(false);
   };
 
+  const resetOtpBoxes = () => {
+    setOtpDigits(["", "", "", "", "", ""]);
+    setFocusedOtpIndex(0);
+  };
+
+  const openPasswordModal = () => {
+    setPasswordError("");
+    setCurrentPassword("");
+    setShowCurrentPassword(false);
+    resetOtpBoxes();
+    setNewPassword("");
+    setConfirmPassword("");
+    setShowNewPassword(false);
+    setResendCooldown(0);
+    setPasswordStep("VERIFY_CURRENT");
+    setIsPasswordModalOpen(true);
+  };
+
+  const closePasswordModal = () => {
+    setIsPasswordModalOpen(false);
+    setPasswordError("");
+    setCurrentPassword("");
+    resetOtpBoxes();
+    setNewPassword("");
+    setConfirmPassword("");
+    setResendCooldown(0);
+    setPasswordStep("VERIFY_CURRENT");
+  };
+
+  // Handler 6 kotak OTP
+  const handleOtpDigitChange = (index: number, rawValue: string) => {
+    const digit = rawValue.replace(/\D/g, "").slice(-1);
+    const nextDigits = [...otpDigits];
+    nextDigits[index] = digit;
+    setOtpDigits(nextDigits);
+
+    if (digit && index < 5) {
+      otpInputRefs.current[index + 1]?.focus();
+    }
+  };
+
+  const handleOtpKeyDown = (
+    index: number,
+    e: React.KeyboardEvent<HTMLInputElement>
+  ) => {
+    if (e.key === "Backspace") {
+      if (otpDigits[index]) {
+        const nextDigits = [...otpDigits];
+        nextDigits[index] = "";
+        setOtpDigits(nextDigits);
+      } else if (index > 0) {
+        const nextDigits = [...otpDigits];
+        nextDigits[index - 1] = "";
+        setOtpDigits(nextDigits);
+        otpInputRefs.current[index - 1]?.focus();
+      }
+    } else if (e.key === "ArrowLeft" && index > 0) {
+      e.preventDefault();
+      otpInputRefs.current[index - 1]?.focus();
+    } else if (e.key === "ArrowRight" && index < 5) {
+      e.preventDefault();
+      otpInputRefs.current[index + 1]?.focus();
+    }
+  };
+
+  const handleOtpPaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
+    e.preventDefault();
+    const pasted = e.clipboardData
+      .getData("text")
+      .replace(/\D/g, "")
+      .slice(0, 6);
+    if (!pasted) return;
+
+    const nextDigits = ["", "", "", "", "", ""];
+    for (let i = 0; i < pasted.length; i++) {
+      nextDigits[i] = pasted[i];
+    }
+    setOtpDigits(nextDigits);
+
+    const targetIndex = Math.min(pasted.length, 5);
+    otpInputRefs.current[targetIndex]?.focus();
+  };
+
+  // Tahap 1A: Verifikasi kata sandi saat ini terlebih dahulu
+  const handleVerifyCurrentPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPasswordError("");
+
+    if (!currentPassword) {
+      setPasswordError("Masukkan kata sandi saat ini terlebih dahulu.");
+      return;
+    }
+
+    setIsPasswordModalOpen(false);
+    setLoadingMsg({
+      title: "Memverifikasi Kata Sandi...",
+      subtitle: "Sedang memeriksa kata sandi akun admin.",
+    });
+    setIsLoading(true);
+
+    try {
+      const { error } = await supabase.auth.signInWithPassword({
+        email: authEmail || profile.email,
+        password: currentPassword,
+      });
+
+      if (error) {
+        setPasswordError("Kata sandi saat ini tidak sesuai.");
+        setIsPasswordModalOpen(true);
+        return;
+      }
+
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setPasswordStep("NEW_PASSWORD");
+      setIsPasswordModalOpen(true);
+    } catch {
+      setPasswordError("Terjadi kesalahan jaringan. Silakan coba lagi.");
+      setIsPasswordModalOpen(true);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // Tahap 1B (Lupa Kata Sandi): Kirim kode OTP ke email admin
+  const handleSendForgotOtp = async () => {
+    const targetEmail = authEmail || profile.email;
+    if (!targetEmail || isLoading) return;
+    setPasswordError("");
+    setIsPasswordModalOpen(false);
+    setLoadingMsg({
+      title: "Mengirim Kode OTP...",
+      subtitle: `Kode verifikasi sedang dikirim ke ${targetEmail}.`,
+    });
+    setIsLoading(true);
+
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(targetEmail);
+
+      if (error) {
+        setPasswordError("Gagal mengirim kode OTP: " + error.message);
+        setIsPasswordModalOpen(true);
+        return;
+      }
+
+      resetOtpBoxes();
+      setResendCooldown(60);
+      setPasswordStep("VERIFY_OTP");
+      setIsPasswordModalOpen(true);
+
+      window.setTimeout(() => {
+        otpInputRefs.current[0]?.focus();
+      }, 50);
+    } catch {
+      setPasswordError("Gagal mengirim kode OTP. Silakan coba lagi.");
+      setIsPasswordModalOpen(true);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // Tahap 2: Verifikasi kode OTP 6 digit dari email
+  const handleVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPasswordError("");
+
+    const cleanedOtp = otpDigits.join("").replace(/\D/g, "").trim();
+    if (cleanedOtp.length < 6) {
+      setPasswordError("Masukkan 6 digit kode yang dikirim ke email.");
+      return;
+    }
+
+    setIsPasswordModalOpen(false);
+    setLoadingMsg({
+      title: "Memverifikasi Kode...",
+      subtitle: "Sedang mencocokkan kode verifikasi.",
+    });
+    setIsLoading(true);
+
+    try {
+      const { error } = await supabase.auth.verifyOtp({
+        email: authEmail || profile.email,
+        token: cleanedOtp,
+        type: "recovery",
+      });
+
+      if (error) {
+        setPasswordError(
+          "Kode verifikasi tidak valid atau sudah kedaluwarsa."
+        );
+        setIsPasswordModalOpen(true);
+        return;
+      }
+
+      resetOtpBoxes();
+      setNewPassword("");
+      setConfirmPassword("");
+      setPasswordStep("NEW_PASSWORD");
+      setIsPasswordModalOpen(true);
+    } catch {
+      setPasswordError("Gagal memverifikasi kode. Silakan coba lagi.");
+      setIsPasswordModalOpen(true);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // Tahap 3: Simpan kata sandi baru setelah terverifikasi
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setPasswordError("");
@@ -169,26 +418,35 @@ export default function AdminSettingPage() {
     });
     setIsLoading(true);
 
-    const { error } = await supabase.auth.updateUser({
-      password: newPassword,
-    });
+    try {
+      const { error } = await supabase.auth.updateUser({
+        password: newPassword,
+      });
 
-    setIsLoading(false);
-    setNewPassword("");
-    setConfirmPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setPasswordStep("VERIFY_CURRENT");
 
-    if (error) {
+      if (error) {
+        setStatusMsg({
+          type: "error",
+          text: "Gagal mengubah kata sandi: " + error.message,
+        });
+        return;
+      }
+
+      setStatusMsg({
+        type: "success",
+        text: "Kata sandi berhasil diperbarui.",
+      });
+    } catch {
       setStatusMsg({
         type: "error",
-        text: "Gagal mengubah kata sandi: " + error.message,
+        text: "Terjadi kesalahan saat mengubah kata sandi.",
       });
-      return;
+    } finally {
+      setIsLoading(false);
     }
-
-    setStatusMsg({
-      type: "success",
-      text: "Kata sandi berhasil diperbarui.",
-    });
   };
 
   return (
@@ -330,12 +588,7 @@ export default function AdminSettingPage() {
           {/* 2. Menu: Ganti Kata Sandi */}
           <button
             type="button"
-            onClick={() => {
-              setPasswordError("");
-              setNewPassword("");
-              setConfirmPassword("");
-              setIsPasswordModalOpen(true);
-            }}
+            onClick={openPasswordModal}
             className="w-full bg-white rounded-xl px-5 py-4 flex items-center justify-between shadow-xs border border-gray-100 hover:border-gray-300 hover:bg-gray-50/70 transition cursor-pointer group"
           >
             <div className="flex items-center gap-4">
@@ -354,101 +607,303 @@ export default function AdminSettingPage() {
         </main>
       </div>
 
-      {/* Modal Ganti Kata Sandi */}
+      {/* Modal Ganti & Lupa Kata Sandi */}
       {isPasswordModalOpen && (
         <div
-          onClick={() => setIsPasswordModalOpen(false)}
+          onClick={closePasswordModal}
           className="fixed inset-0 bg-black/45 z-50 flex items-center justify-center p-4"
         >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-2xl max-w-md w-full p-6 shadow-lg relative"
-          >
-            <button
-              type="button"
-              onClick={() => setIsPasswordModalOpen(false)}
-              aria-label="Tutup"
-              className="absolute top-4 right-4 text-gray-400 hover:text-gray-700 cursor-pointer"
+          {/* TAHAP 1: Verifikasi Kata Sandi Saat Ini atau Lupa Kata Sandi */}
+          {passwordStep === "VERIFY_CURRENT" && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white rounded-2xl max-w-md w-full p-6 shadow-lg relative"
             >
-              <X className="w-5 h-5" />
-            </button>
+              <button
+                type="button"
+                onClick={closePasswordModal}
+                aria-label="Tutup"
+                className="absolute top-4 right-4 text-gray-400 hover:text-gray-700 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
 
-            <h3 className="text-base font-bold text-gray-900 mb-1">
-              Ganti Kata Sandi
-            </h3>
-            <p className="text-xs text-gray-500 mb-4">
-              Masukkan kata sandi baru minimal 6 karakter.
-            </p>
+              <h3 className="text-base font-bold text-gray-900 mb-1">
+                Verifikasi Kata Sandi
+              </h3>
+              <p className="text-xs text-gray-500 mb-4">
+                Masukkan kata sandi saat ini terlebih dahulu sebelum membuat
+                kata sandi baru.
+              </p>
 
-            {passwordError && (
-              <div className="mb-4 flex items-center gap-2 rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs text-red-700">
-                <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
-                <span>{passwordError}</span>
+              {passwordError && (
+                <div className="mb-4 flex items-center gap-2 rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs text-red-700">
+                  <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
+                  <span>{passwordError}</span>
+                </div>
+              )}
+
+              <form
+                onSubmit={handleVerifyCurrentPassword}
+                className="space-y-3.5 text-sm"
+              >
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-semibold text-gray-700">
+                      Kata Sandi Saat Ini
+                    </label>
+                    <button
+                      type="button"
+                      onClick={handleSendForgotOtp}
+                      className="text-xs font-bold text-amber-600 hover:text-amber-700 hover:underline cursor-pointer"
+                    >
+                      Lupa Kata Sandi?
+                    </button>
+                  </div>
+                  <div className="relative">
+                    <input
+                      type={showCurrentPassword ? "text" : "password"}
+                      required
+                      autoFocus
+                      value={currentPassword}
+                      onChange={(e) => setCurrentPassword(e.target.value)}
+                      placeholder="Masukkan kata sandi lama"
+                      className="w-full border border-gray-300 rounded-lg px-3 py-2 pr-10 text-gray-900 focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setShowCurrentPassword(!showCurrentPassword)
+                      }
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
+                    >
+                      {showCurrentPassword ? (
+                        <Eye className="w-4 h-4" />
+                      ) : (
+                        <EyeOff className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={closePasswordModal}
+                    className="flex-1 border border-gray-300 text-gray-700 font-semibold text-sm py-2 rounded-full hover:bg-gray-50 transition cursor-pointer"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    className="flex-1 bg-yellow-400 hover:bg-yellow-500 text-white font-bold text-sm py-2 rounded-full transition cursor-pointer"
+                  >
+                    Verifikasi
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
+
+          {/* TAHAP 2: Modal "Masukan Kode" 6 Kotak (Konsisten dengan Halaman Lupa Password) */}
+          {passwordStep === "VERIFY_OTP" && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white rounded-3xl max-w-md w-full overflow-hidden shadow-2xl relative"
+            >
+              {/* Bar gradien atas */}
+              <div className="h-2.5 bg-gradient-to-r from-yellow-400 via-amber-400 to-emerald-400" />
+
+              <div className="px-6 sm:px-8 pt-6 pb-8">
+                <button
+                  type="button"
+                  onClick={closePasswordModal}
+                  aria-label="Tutup"
+                  className="absolute top-5 right-5 text-gray-400 hover:text-gray-700 cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+
+                <h3 className="text-lg sm:text-xl font-extrabold text-gray-900 mb-1.5">
+                  Masukan Kode
+                </h3>
+                <p className="text-xs sm:text-sm text-gray-500 mb-6">
+                  Masukkan kode 6 digit yang dikirim di email{" "}
+                  <strong className="font-bold text-gray-800">
+                    {maskEmail(authEmail || profile.email)}
+                  </strong>
+                </p>
+
+                {passwordError && (
+                  <div className="mb-4 flex items-center gap-2 rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs text-red-700">
+                    <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
+                    <span>{passwordError}</span>
+                  </div>
+                )}
+
+                <form onSubmit={handleVerifyOtp}>
+                  {/* 6 Kotak Digit OTP */}
+                  <div className="flex items-center justify-center gap-2 sm:gap-3 mb-5">
+                    {otpDigits.map((digit, index) => {
+                      const isFocused = focusedOtpIndex === index;
+                      return (
+                        <input
+                          key={index}
+                          ref={(el) => {
+                            otpInputRefs.current[index] = el;
+                          }}
+                          type="text"
+                          inputMode="numeric"
+                          autoComplete="one-time-code"
+                          maxLength={1}
+                          aria-label={`Digit OTP ke-${index + 1}`}
+                          value={digit}
+                          onFocus={() => setFocusedOtpIndex(index)}
+                          onBlur={() => setFocusedOtpIndex(null)}
+                          onChange={(e) =>
+                            handleOtpDigitChange(index, e.target.value)
+                          }
+                          onKeyDown={(e) => handleOtpKeyDown(index, e)}
+                          onPaste={handleOtpPaste}
+                          className={`w-11 h-12 sm:w-12 sm:h-14 rounded-2xl text-center text-lg sm:text-xl font-extrabold text-gray-900 transition focus:outline-none ${
+                            isFocused
+                              ? "bg-white border-2 border-yellow-400 ring-2 ring-yellow-100"
+                              : "bg-slate-100 border-2 border-transparent hover:border-gray-200"
+                          }`}
+                        />
+                      );
+                    })}
+                  </div>
+
+                  {/* Hitung Mundur Kirim Ulang Kode */}
+                  <div className="text-center text-xs sm:text-sm text-gray-500 mb-6">
+                    {resendCooldown > 0 ? (
+                      <span>
+                        Kirim ulang kode dalam{" "}
+                        <strong className="font-bold text-amber-500">
+                          {resendCooldown}d
+                        </strong>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={handleSendForgotOtp}
+                        className="font-bold text-amber-500 hover:text-amber-600 hover:underline cursor-pointer"
+                      >
+                        Kirim ulang kode
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Tombol Verifikasi Kode */}
+                  <button
+                    type="submit"
+                    className="w-full py-3 rounded-full bg-yellow-400 hover:bg-yellow-500 active:scale-[0.99] text-white font-bold text-sm transition shadow-2xs cursor-pointer"
+                  >
+                    Verifikasi Kode
+                  </button>
+                </form>
               </div>
-            )}
+            </div>
+          )}
 
-            <form
-              onSubmit={handleChangePassword}
-              className="space-y-3.5 text-sm"
+          {/* TAHAP 3: Buat Kata Sandi Baru */}
+          {passwordStep === "NEW_PASSWORD" && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white rounded-2xl max-w-md w-full p-6 shadow-lg relative"
             >
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">
-                  Kata Sandi Baru
-                </label>
-                <div className="relative">
+              <button
+                type="button"
+                onClick={closePasswordModal}
+                aria-label="Tutup"
+                className="absolute top-4 right-4 text-gray-400 hover:text-gray-700 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+
+              <div className="flex items-center gap-2 mb-1">
+                <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                <h3 className="text-base font-bold text-gray-900">
+                  Ganti Kata Sandi
+                </h3>
+              </div>
+              <p className="text-xs text-gray-500 mb-4">
+                Verifikasi berhasil. Masukkan kata sandi baru minimal 6
+                karakter.
+              </p>
+
+              {passwordError && (
+                <div className="mb-4 flex items-center gap-2 rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs text-red-700">
+                  <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
+                  <span>{passwordError}</span>
+                </div>
+              )}
+
+              <form
+                onSubmit={handleChangePassword}
+                className="space-y-3.5 text-sm"
+              >
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1">
+                    Kata Sandi Baru
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showNewPassword ? "text" : "password"}
+                      required
+                      autoFocus
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      placeholder="Minimal 6 karakter"
+                      className="w-full border border-gray-300 rounded-lg px-3 py-2 pr-10 text-gray-900 focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowNewPassword(!showNewPassword)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
+                    >
+                      {showNewPassword ? (
+                        <Eye className="w-4 h-4" />
+                      ) : (
+                        <EyeOff className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1">
+                    Konfirmasi Kata Sandi
+                  </label>
                   <input
                     type={showNewPassword ? "text" : "password"}
                     required
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="Minimal 6 karakter"
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 pr-10 text-gray-900 focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Ulangi kata sandi baru"
+                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-gray-900 focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100"
                   />
+                </div>
+
+                <div className="flex gap-3 pt-2">
                   <button
                     type="button"
-                    onClick={() => setShowNewPassword(!showNewPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
+                    onClick={closePasswordModal}
+                    className="flex-1 border border-gray-300 text-gray-700 font-semibold text-sm py-2 rounded-full hover:bg-gray-50 transition cursor-pointer"
                   >
-                    {showNewPassword ? (
-                      <Eye className="w-4 h-4" />
-                    ) : (
-                      <EyeOff className="w-4 h-4" />
-                    )}
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    className="flex-1 bg-yellow-400 hover:bg-yellow-500 text-white font-bold text-sm py-2 rounded-full transition cursor-pointer"
+                  >
+                    Simpan
                   </button>
                 </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">
-                  Konfirmasi Kata Sandi
-                </label>
-                <input
-                  type={showNewPassword ? "text" : "password"}
-                  required
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="Ulangi kata sandi baru"
-                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-gray-900 focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100"
-                />
-              </div>
-
-              <div className="flex gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIsPasswordModalOpen(false)}
-                  className="flex-1 border border-gray-300 text-gray-700 font-semibold text-sm py-2 rounded-full hover:bg-gray-50 transition cursor-pointer"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  className="flex-1 bg-yellow-400 hover:bg-yellow-500 text-white font-bold text-sm py-2 rounded-full transition cursor-pointer"
-                >
-                  Simpan
-                </button>
-              </div>
-            </form>
-          </div>
+              </form>
+            </div>
+          )}
         </div>
       )}
 

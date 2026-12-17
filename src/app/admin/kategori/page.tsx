@@ -77,8 +77,14 @@ export default function AdminKategoriProdukPage() {
   const [selectedCategoryFilter, setSelectedCategoryFilter] =
     useState<string>("ALL");
   const [stockTableFilter, setStockTableFilter] = useState<
-    "ALL" | "TERSEDIA" | "HABIS"
-  >("ALL");
+    "TERSEDIA" | "HABIS"
+  >("TERSEDIA");
+  const stockTabRefs = useRef<
+    Record<"TERSEDIA" | "HABIS", HTMLButtonElement | null>
+  >({
+    TERSEDIA: null,
+    HABIS: null,
+  });
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedProductIds, setSelectedProductIds] = useState<string[]>([]);
 
@@ -117,6 +123,24 @@ export default function AdminKategoriProdukPage() {
     title: "Menyimpan...",
     subtitle: "Mohon tunggu sebentar.",
   });
+
+  const handleStockTabKeyDown = (
+    event: React.KeyboardEvent<HTMLButtonElement>
+  ) => {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+
+    event.preventDefault();
+    const nextFilter =
+      event.key === "Home"
+        ? "TERSEDIA"
+        : event.key === "End"
+        ? "HABIS"
+        : stockTableFilter === "TERSEDIA"
+        ? "HABIS"
+        : "TERSEDIA";
+    setStockTableFilter(nextFilter);
+    stockTabRefs.current[nextFilter]?.focus();
+  };
 
   const formatRupiah = (angka: number) =>
     "Rp" + angka.toLocaleString("id-ID");
@@ -172,7 +196,6 @@ export default function AdminKategoriProdukPage() {
     };
   }, [router]);
 
-  // Filter berdasarkan kategori dan kata kunci pencarian
   const scopedProducts = products.filter((item) => {
     const matchCategory =
       selectedCategoryFilter === "ALL" ||
@@ -183,7 +206,6 @@ export default function AdminKategoriProdukPage() {
     return matchCategory && matchSearch;
   });
 
-  // Pisahkan produk stok tersedia (> 0) dan stok habis (<= 0)
   const availableProducts = scopedProducts.filter((item) => item.stok > 0);
   const outOfStockProducts = scopedProducts.filter((item) => item.stok <= 0);
 
@@ -195,7 +217,10 @@ export default function AdminKategoriProdukPage() {
     outOfStockProducts.length > 0 &&
     outOfStockProducts.every((p) => selectedProductIds.includes(p.id));
 
-  const toggleSelectGroup = (groupItems: ProductItem[], isAllChecked: boolean) => {
+  const toggleSelectGroup = (
+    groupItems: ProductItem[],
+    isAllChecked: boolean
+  ) => {
     const groupIds = groupItems.map((p) => p.id);
     if (isAllChecked) {
       setSelectedProductIds((prev) =>
@@ -778,8 +803,8 @@ export default function AdminKategoriProdukPage() {
             </div>
           </div>
 
-          {/* 2. Tiga Kartu Ringkasan: Kategori, Produk Tersedia & Stok Habis */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          {/* 2. Ringkasan Kategori dan Tab Stok (3 ke bawah di mobile, 3 sejajar di desktop) */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
             <button
               type="button"
               onClick={openCategoryModal}
@@ -798,76 +823,70 @@ export default function AdminKategoriProdukPage() {
               </p>
             </button>
 
-            <button
-              type="button"
-              onClick={() =>
-                setStockTableFilter((prev) =>
-                  prev === "TERSEDIA" ? "ALL" : "TERSEDIA"
-                )
-              }
-              className={`bg-white rounded-2xl border p-5 sm:p-6 text-left transition shadow-2xs cursor-pointer ${
-                stockTableFilter === "TERSEDIA"
-                  ? "border-emerald-400 ring-2 ring-emerald-100"
-                  : "border-gray-200/80 hover:border-emerald-400"
-              }`}
+            <div
+              role="tablist"
+              aria-label="Filter stok produk"
+              className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4"
             >
-              <div className="flex items-center justify-between mb-2">
-                <p className="text-sm sm:text-base font-bold text-gray-800">
-                  Produk Tersedia
-                </p>
-                <PackageCheck className="w-4 h-4 text-emerald-500" />
-              </div>
-              <p className="text-2xl sm:text-3xl font-extrabold text-emerald-600">
-                {isInitialLoading ? "-" : availableProducts.length}
-              </p>
-            </button>
-
-            <button
-              type="button"
-              onClick={() =>
-                setStockTableFilter((prev) =>
-                  prev === "HABIS" ? "ALL" : "HABIS"
-                )
-              }
-              className={`bg-white rounded-2xl border p-5 sm:p-6 text-left transition shadow-2xs cursor-pointer ${
-                stockTableFilter === "HABIS"
-                  ? "border-red-400 ring-2 ring-red-100"
-                  : "border-gray-200/80 hover:border-red-400"
-              }`}
-            >
-              <div className="flex items-center justify-between mb-2">
-                <p className="text-sm sm:text-base font-bold text-gray-800">
-                  Stok Habis
-                </p>
-                <PackageX className="w-4 h-4 text-red-500" />
-              </div>
-              <p className="text-2xl sm:text-3xl font-extrabold text-red-600">
-                {isInitialLoading ? "-" : outOfStockProducts.length}
-              </p>
-            </button>
-          </div>
-
-          {/* Info Filter Tampilan Tabel Jika Difilter Salah Satu */}
-          {stockTableFilter !== "ALL" && (
-            <div className="flex items-center justify-between bg-amber-50 border border-amber-200 rounded-2xl px-4 py-2.5 text-xs">
-              <span className="text-amber-800 font-medium">
-                Menampilkan tabel{" "}
-                <strong>
-                  {stockTableFilter === "TERSEDIA"
-                    ? "Produk Tersedia"
-                    : "Stok Habis"}
-                </strong>{" "}
-                saja
-              </span>
               <button
                 type="button"
-                onClick={() => setStockTableFilter("ALL")}
-                className="font-bold text-amber-700 hover:underline cursor-pointer"
+                role="tab"
+                id="tab-produk-tersedia"
+                aria-selected={stockTableFilter === "TERSEDIA"}
+                aria-controls="panel-produk-tersedia"
+                tabIndex={stockTableFilter === "TERSEDIA" ? 0 : -1}
+                ref={(element) => {
+                  stockTabRefs.current.TERSEDIA = element;
+                }}
+                onKeyDown={handleStockTabKeyDown}
+                onClick={() => setStockTableFilter("TERSEDIA")}
+                className={`bg-white rounded-2xl border p-5 sm:p-6 text-left transition shadow-2xs cursor-pointer ${
+                  stockTableFilter === "TERSEDIA"
+                    ? "border-emerald-400 ring-2 ring-emerald-100"
+                    : "border-gray-200/80 hover:border-emerald-400"
+                }`}
               >
-                Tampilkan Kedua Tabel
+                <div className="flex items-center justify-between mb-2">
+                  <p className="text-sm sm:text-base font-bold text-gray-800">
+                    Produk Tersedia
+                  </p>
+                  <PackageCheck className="w-4 h-4 text-emerald-500" />
+                </div>
+                <p className="text-2xl sm:text-3xl font-extrabold text-emerald-600">
+                  {isInitialLoading ? "-" : availableProducts.length}
+                </p>
+              </button>
+
+              <button
+                type="button"
+                role="tab"
+                id="tab-stok-habis"
+                aria-selected={stockTableFilter === "HABIS"}
+                aria-controls="panel-stok-habis"
+                tabIndex={stockTableFilter === "HABIS" ? 0 : -1}
+                ref={(element) => {
+                  stockTabRefs.current.HABIS = element;
+                }}
+                onKeyDown={handleStockTabKeyDown}
+                onClick={() => setStockTableFilter("HABIS")}
+                className={`bg-white rounded-2xl border p-5 sm:p-6 text-left transition shadow-2xs cursor-pointer ${
+                  stockTableFilter === "HABIS"
+                    ? "border-red-400 ring-2 ring-red-100"
+                    : "border-gray-200/80 hover:border-red-400"
+                }`}
+              >
+                <div className="flex items-center justify-between mb-2">
+                  <p className="text-sm sm:text-base font-bold text-gray-800">
+                    Stok Habis
+                  </p>
+                  <PackageX className="w-4 h-4 text-red-500" />
+                </div>
+                <p className="text-2xl sm:text-3xl font-extrabold text-red-600">
+                  {isInitialLoading ? "-" : outOfStockProducts.length}
+                </p>
               </button>
             </div>
-          )}
+          </div>
 
           {/* Bar Hapus Massal Jika Ada Produk Dicentang */}
           {selectedProductIds.length > 0 && (
@@ -907,8 +926,13 @@ export default function AdminKategoriProdukPage() {
           ) : (
             <div className="space-y-7">
               {/* TABEL 1: PRODUK TERSEDIA */}
-              {stockTableFilter !== "HABIS" && (
-                <section className="space-y-3">
+              {stockTableFilter === "TERSEDIA" && (
+                <section
+                  id="panel-produk-tersedia"
+                  role="tabpanel"
+                  aria-labelledby="tab-produk-tersedia"
+                  className="space-y-3"
+                >
                   <div className="flex items-center justify-between px-1">
                     <div className="flex items-center gap-2">
                       <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
@@ -964,8 +988,13 @@ export default function AdminKategoriProdukPage() {
               )}
 
               {/* TABEL 2 (TERPISAH): STOK HABIS */}
-              {stockTableFilter !== "TERSEDIA" && (
-                <section className="space-y-3">
+              {stockTableFilter === "HABIS" && (
+                <section
+                  id="panel-stok-habis"
+                  role="tabpanel"
+                  aria-labelledby="tab-stok-habis"
+                  className="space-y-3"
+                >
                   <div className="flex items-center justify-between px-1">
                     <div className="flex items-center gap-2">
                       <span className="w-2.5 h-2.5 rounded-full bg-red-500" />

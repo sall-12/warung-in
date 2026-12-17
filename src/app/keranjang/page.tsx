@@ -295,13 +295,13 @@ export default function KeranjangPage() {
 
       {/* Sticky Bottom Bar Checkout */}
       {isCartLoaded && items.length > 0 && (
-        <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 z-40 shadow-[0_-4px_14px_rgba(0,0,0,0.06)]">
+        <div className="fixed bottom-0 left-0 right-0 bg-amber-500 z-40 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.1)]">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 md:px-10 py-3.5 sm:py-4 flex items-center justify-between gap-4">
-            <div className="min-w-0">
-              <p className="text-[11px] sm:text-xs text-gray-500 truncate">
+            <div className="min-w-0 text-white">
+              <p className="text-[11px] sm:text-xs font-medium opacity-90 truncate">
                 Total ({totalSelectedQty} produk terpilih)
               </p>
-              <p className="text-base sm:text-xl font-extrabold text-amber-600 leading-tight mt-0.5">
+              <p className="text-base sm:text-xl font-extrabold leading-tight mt-0.5">
                 {formatRupiah(totalPrice)}
               </p>
             </div>
@@ -310,7 +310,7 @@ export default function KeranjangPage() {
               type="button"
               onClick={handleProceedCheckout}
               disabled={selectedItems.length === 0 || isCheckingAuth}
-              className="inline-flex items-center justify-center gap-2 bg-yellow-400 hover:bg-yellow-500 disabled:bg-gray-300 disabled:cursor-not-allowed text-white font-bold text-xs sm:text-sm px-6 sm:px-8 py-3 rounded-full transition shadow-2xs cursor-pointer shrink-0"
+              className="inline-flex items-center justify-center gap-2 bg-yellow-400 hover:bg-yellow-500 disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold text-xs sm:text-sm px-6 sm:px-8 py-3 rounded-full transition shadow-sm cursor-pointer shrink-0"
             >
               {isCheckingAuth ? (
                 <>

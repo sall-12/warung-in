@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import {
-  Mail,
+  Phone,
   Lock,
   Eye,
   EyeOff,
@@ -13,12 +13,16 @@ import {
   ChevronLeft,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
-import { getSafeRedirectPath, isAdminUser } from "@/lib/auth";
+import {
+  getSafeRedirectPath,
+  isAdminUser,
+  resolveLoginEmail,
+} from "@/lib/auth";
 import LoadingPopup from "@/components/LoadingPopup";
 
 export default function LoginPage() {
   const router = useRouter();
-  const [email, setEmail] = useState("");
+  const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
@@ -59,20 +63,24 @@ export default function LoginPage() {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isLoading) return;
+    if (isLoading || !identifier.trim()) return;
 
     setErrorMsg("");
     setIsLoading(true);
 
     try {
+      const authEmail = await resolveLoginEmail(identifier);
+
       const { data: authData, error: authError } =
         await supabase.auth.signInWithPassword({
-          email: email.trim(),
+          email: authEmail,
           password,
         });
 
       if (authError || !authData.user) {
-        setErrorMsg("Email atau kata sandi salah. Silakan periksa kembali.");
+        setErrorMsg(
+          "Nomor HP/email atau kata sandi salah. Silakan periksa kembali."
+        );
         return;
       }
 
@@ -88,6 +96,8 @@ export default function LoginPage() {
       } else {
         router.replace(getSafeRedirectPath());
       }
+    } catch {
+      setErrorMsg("Terjadi kesalahan jaringan. Silakan coba lagi.");
     } finally {
       setIsLoading(false);
     }
@@ -137,19 +147,20 @@ export default function LoginPage() {
           )}
 
           <form onSubmit={handleLogin} className="space-y-4">
-            {/* Email */}
+            {/* Nomor HP / Email */}
             <div>
               <label className="block text-xs sm:text-sm font-semibold text-gray-700 mb-1.5">
-                Alamat Email
+                Nomor HP / Email
               </label>
               <div className="relative">
-                <Mail className="w-4 h-4 text-gray-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Phone className="w-4 h-4 text-gray-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
-                  type="email"
+                  type="text"
+                  autoComplete="username"
                   required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="contoh@gmail.com"
+                  value={identifier}
+                  onChange={(e) => setIdentifier(e.target.value)}
+                  placeholder="081234567890 atau email terdaftar"
                   className="w-full bg-[#f4f7fa] focus:bg-white border border-gray-200 focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 rounded-full py-3 pl-11 pr-4 text-xs sm:text-sm text-gray-800 placeholder:text-gray-400 focus:outline-none transition"
                 />
               </div>
@@ -195,7 +206,7 @@ export default function LoginPage() {
             <div className="pt-2">
               <button
                 type="submit"
-                className="w-full bg-yellow-400 hover:bg-yellow-500 active:scale-[0.99] text-white font-bold text-xs sm:text-sm py-3 rounded-full transition shadow-xs cursor-pointer"
+                className="w-full bg-amber-500 hover:bg-yellow-400 active:scale-[0.99] text-white font-bold text-xs sm:text-sm py-3 rounded-full transition shadow-xs cursor-pointer"
               >
                 Masuk
               </button>

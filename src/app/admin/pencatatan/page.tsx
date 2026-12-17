@@ -3,8 +3,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import {
-  ChevronLeft,
-  ChevronRight,
   ShoppingCart,
   Banknote,
   ArrowUpFromLine,
@@ -23,6 +21,7 @@ import {
   getStoredOrders,
   getServerOrdersSnapshot,
   subscribeOrders,
+  initOrdersSync,
 } from "@/lib/orderStore";
 import { NAMA_BULAN } from "@/lib/date";
 
@@ -33,10 +32,35 @@ interface TransaksiItem {
   tipe: TipeTransaksi;
   judul: string;
   nominal: number;
+  modalTerjual?: number;
   keuntunganKotor?: number;
   tanggal: string;
   waktu: string;
   catatan?: string;
+}
+
+interface ExpenseRow {
+  id: string;
+  judul: string;
+  nominal: number;
+  tanggal: string;
+  waktu: string;
+  catatan: string | null;
+}
+
+interface ProductCostRow {
+  id: string;
+  nama: string;
+  harga_modal: number | null;
+}
+
+interface OrderItemWithCost {
+  productId?: string;
+  nama: string;
+  qty: number;
+  harga: number;
+  harga_modal?: number;
+  hargaModal?: number;
 }
 
 const SARAN_PENGELUARAN = [
@@ -46,23 +70,35 @@ const SARAN_PENGELUARAN = [
   "Beli Perlengkapan Toko",
 ];
 
-const EXPENSES_STORAGE_KEY = "warungin_expenses_v1";
-
-const INITIAL_EXPENSES: TransaksiItem[] = [
-  {
-    id: "EXP-10001",
-    tipe: "pengeluaran",
-    judul: "Pengeluaran - Beli Lem",
-    nominal: 5000,
-    tanggal: "2026-12-10",
-    waktu: "14:15",
-    catatan: "Keperluan packing barang",
-  },
+const NAMA_BULAN_PENDEK = [
+  "jan",
+  "feb",
+  "mar",
+  "apr",
+  "mei",
+  "jun",
+  "jul",
+  "agu",
+  "sep",
+  "okt",
+  "nov",
+  "des",
 ];
+
+const EXPENSES_STORAGE_KEY = "warungin_expenses_v1";
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function createExpenseId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `exp-${Math.random().toString(36).slice(2, 11)}`;
+}
 
 const SERVER_EXPENSES_SNAPSHOT: TransaksiItem[] = [];
 let cachedExpensesRaw: string | null = null;
-let cachedExpenses: TransaksiItem[] = INITIAL_EXPENSES;
+let cachedExpenses: TransaksiItem[] = [];
 
 function getServerExpensesSnapshot(): TransaksiItem[] {
   return SERVER_EXPENSES_SNAPSHOT;
@@ -76,7 +112,7 @@ function getStoredExpenses(): TransaksiItem[] {
     if (!raw) {
       if (cachedExpensesRaw !== null) {
         cachedExpensesRaw = null;
-        cachedExpenses = INITIAL_EXPENSES;
+        cachedExpenses = [];
       }
       return cachedExpenses;
     }
@@ -87,12 +123,10 @@ function getStoredExpenses(): TransaksiItem[] {
 
     const parsed: unknown = JSON.parse(raw);
     cachedExpensesRaw = raw;
-    cachedExpenses = Array.isArray(parsed)
-      ? (parsed as TransaksiItem[])
-      : INITIAL_EXPENSES;
+    cachedExpenses = Array.isArray(parsed) ? (parsed as TransaksiItem[]) : [];
     return cachedExpenses;
   } catch {
-    return INITIAL_EXPENSES;
+    return [];
   }
 }
 
@@ -123,17 +157,115 @@ function subscribeExpenses(listener: () => void): () => void {
   };
 }
 
+async function syncExpensesFromSupabase() {
+  const { data, error } = await supabase
+    .from("expenses")
+    .select("id, judul, nominal, tanggal, waktu, catatan")
+    .order("tanggal", { ascending: false })
+    .order("created_at", { ascending: false });
+
+  if (!error && Array.isArray(data)) {
+    const mapped: TransaksiItem[] = (data as ExpenseRow[]).map((row) => ({
+      id: row.id,
+      tipe: "pengeluaran",
+      judul: row.judul.startsWith("Pengeluaran - ")
+        ? row.judul
+        : `Pengeluaran - ${row.judul}`,
+      nominal: Number(row.nominal) || 0,
+      tanggal: row.tanggal,
+      waktu: row.waktu,
+      catatan: row.catatan || undefined,
+    }));
+    persistExpenses(mapped);
+  }
+}
+
+async function createExpenseRecord(input: {
+  nama: string;
+  nominal: number;
+  tanggal: string;
+  catatan?: string;
+}) {
+  const now = new Date();
+  const jamSekarang = `${String(now.getHours()).padStart(2, "0")}:${String(
+    now.getMinutes()
+  ).padStart(2, "0")}`;
+
+  const cleanTitle = input.nama.trim();
+  const newItem: TransaksiItem = {
+    id: createExpenseId(),
+    tipe: "pengeluaran",
+    judul: `Pengeluaran - ${cleanTitle}`,
+    nominal: input.nominal,
+    tanggal: input.tanggal,
+    waktu: jamSekarang,
+    catatan: input.catatan?.trim() || undefined,
+  };
+
+  persistExpenses([newItem, ...getStoredExpenses()]);
+
+  try {
+    const { error } = await supabase.from("expenses").insert({
+      id: newItem.id,
+      judul: newItem.judul,
+      nominal: newItem.nominal,
+      tanggal: newItem.tanggal,
+      waktu: newItem.waktu,
+      catatan: newItem.catatan || null,
+    });
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
+async function removeExpenseRecord(id: string): Promise<boolean> {
+  persistExpenses(getStoredExpenses().filter((item) => item.id !== id));
+
+  if (!UUID_REGEX.test(id)) return true;
+
+  try {
+    const { error } = await supabase.from("expenses").delete().eq("id", id);
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
+function getTodayISO(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(
+    2,
+    "0"
+  )}-${String(now.getDate()).padStart(2, "0")}`;
+}
+
 function parseIndoDateToISO(tanggalStr: string): string {
   const trimmed = String(tanggalStr || "").trim();
   if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+
+  const slashMatch = trimmed.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+  if (slashMatch) {
+    const day = Number(slashMatch[1]);
+    const month = Number(slashMatch[2]);
+    const year = Number(slashMatch[3]);
+    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+      return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(
+        2,
+        "0"
+      )}`;
+    }
+  }
 
   const clean = trimmed.includes(",") ? trimmed.split(",")[1].trim() : trimmed;
   const parts = clean.split(/\s+/);
   if (parts.length >= 3) {
     const day = Number(parts[0]);
-    const monthIdx = NAMA_BULAN.findIndex(
-      (m) => m.toLowerCase() === parts[1].toLowerCase()
-    );
+    const rawMonth = parts[1].toLowerCase();
+    let monthIdx = NAMA_BULAN.findIndex((m) => m.toLowerCase() === rawMonth);
+    if (monthIdx === -1) {
+      monthIdx = NAMA_BULAN_PENDEK.findIndex((m) => rawMonth.startsWith(m));
+    }
     const year = Number(parts[2]);
     if (!Number.isNaN(day) && monthIdx !== -1 && !Number.isNaN(year)) {
       return `${year}-${String(monthIdx + 1).padStart(2, "0")}-${String(
@@ -141,7 +273,7 @@ function parseIndoDateToISO(tanggalStr: string): string {
       ).padStart(2, "0")}`;
     }
   }
-  return "2026-12-15";
+  return getTodayISO();
 }
 
 export default function PencatatanAdminPage() {
@@ -159,8 +291,10 @@ export default function PencatatanAdminPage() {
     getServerExpensesSnapshot
   );
 
-  const [selectedMonth, setSelectedMonth] = useState(11);
-  const [selectedYear, setSelectedYear] = useState(2026);
+  const [productCosts, setProductCosts] = useState<ProductCostRow[]>([]);
+
+  const [selectedMonth] = useState(() => new Date().getMonth());
+  const [selectedYear] = useState(() => new Date().getFullYear());
 
   const [filterTipe, setFilterTipe] = useState<"semua" | TipeTransaksi>("semua");
   const [filterTanggal, setFilterTanggal] = useState("");
@@ -169,14 +303,14 @@ export default function PencatatanAdminPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [namaPengeluaran, setNamaPengeluaran] = useState("");
   const [nominalInput, setNominalInput] = useState("");
-  const [tanggalInput, setTanggalInput] = useState("2026-12-15");
+  const [tanggalInput, setTanggalInput] = useState(getTodayISO);
   const [catatanInput, setCatatanInput] = useState("");
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   useEffect(() => {
     let isMounted = true;
 
-    const verifyAdmin = async () => {
+    const verifyAndLoadData = async () => {
       const {
         data: { user },
       } = await supabase.auth.getUser();
@@ -192,38 +326,85 @@ export default function PencatatanAdminPage() {
         .eq("id", user.id)
         .single();
 
-      if (isMounted && profile?.role !== "admin") {
+      if (!isMounted) return;
+
+      if (profile?.role !== "admin") {
         router.replace("/");
+        return;
+      }
+
+      initOrdersSync("all");
+      void syncExpensesFromSupabase();
+
+      const { data: prodData } = await supabase
+        .from("products")
+        .select("id, nama, harga_modal");
+
+      if (isMounted && Array.isArray(prodData)) {
+        setProductCosts(prodData as ProductCostRow[]);
       }
     };
 
-    verifyAdmin();
+    verifyAndLoadData();
 
     return () => {
       isMounted = false;
     };
   }, [router]);
 
+  // Peta harga modal produk berdasarkan ID dan nama produk
+  const { costById, costByName } = useMemo(() => {
+    const byId = new Map<string, number>();
+    const byName = new Map<string, number>();
+
+    for (const prod of productCosts) {
+      const modal = Number(prod.harga_modal) || 0;
+      byId.set(String(prod.id), modal);
+      byName.set(prod.nama.trim().toLowerCase(), modal);
+    }
+
+    return { costById: byId, costByName: byName };
+  }, [productCosts]);
+
   const transaksiList = useMemo<TransaksiItem[]>(() => {
     const completedSales: TransaksiItem[] = orders
       .filter((order) => order.adminStatus === "Selesai")
-      .map((order) => ({
-        id: order.id,
-        tipe: "penjualan",
-        judul: `Penjualan ${order.id} - ${order.customerName}`,
-        nominal: order.subtotal,
-        keuntunganKotor: order.subtotal,
-        tanggal: parseIndoDateToISO(order.tanggal),
-        waktu: order.waktu.replace(/\s*WIB$/i, "").replace(".", ":"),
-        catatan: `${order.metodePembayaran} • ${order.opsiPengiriman}`,
-      }));
+      .map((order) => {
+        const itemsWithCost = order.items as OrderItemWithCost[];
+        const totalModalOrder = itemsWithCost.reduce((sum, item) => {
+          const modalSatuan =
+            typeof item.hargaModal === "number"
+              ? item.hargaModal
+              : typeof item.harga_modal === "number"
+              ? item.harga_modal
+              : (item.productId ? costById.get(String(item.productId)) : undefined) ??
+                costByName.get(item.nama.trim().toLowerCase()) ??
+                0;
+
+          return sum + modalSatuan * (Number(item.qty) || 0);
+        }, 0);
+
+        const labaKotorOrder = order.subtotal - totalModalOrder;
+
+        return {
+          id: order.id,
+          tipe: "penjualan",
+          judul: `Penjualan ${order.id} - ${order.customerName}`,
+          nominal: order.subtotal,
+          modalTerjual: totalModalOrder,
+          keuntunganKotor: labaKotorOrder,
+          tanggal: parseIndoDateToISO(order.tanggal),
+          waktu: order.waktu.replace(/\s*WIB$/i, "").replace(".", ":"),
+          catatan: `${order.metodePembayaran} • ${order.opsiPengiriman}`,
+        };
+      });
 
     return [...completedSales, ...expensesList].sort((a, b) => {
       const dateCmp = b.tanggal.localeCompare(a.tanggal);
       if (dateCmp !== 0) return dateCmp;
       return b.waktu.localeCompare(a.waktu);
     });
-  }, [orders, expensesList]);
+  }, [orders, expensesList, costById, costByName]);
 
   const formatRupiah = (angka: number) =>
     "Rp " + Math.abs(angka).toLocaleString("id-ID");
@@ -234,26 +415,6 @@ export default function PencatatanAdminPage() {
     return `${Number(day)} ${NAMA_BULAN[Number(month) - 1]} ${year}`;
   };
 
-  const handlePrevMonth = () => {
-    if (selectedMonth === 0) {
-      setSelectedMonth(11);
-      setSelectedYear((prev) => prev - 1);
-    } else {
-      setSelectedMonth((prev) => prev - 1);
-    }
-    setFilterTanggal("");
-  };
-
-  const handleNextMonth = () => {
-    if (selectedMonth === 11) {
-      setSelectedMonth(0);
-      setSelectedYear((prev) => prev + 1);
-    } else {
-      setSelectedMonth((prev) => prev + 1);
-    }
-    setFilterTanggal("");
-  };
-
   const transaksiBulanIni = useMemo(() => {
     const prefix = `${selectedYear}-${String(selectedMonth + 1).padStart(
       2,
@@ -262,30 +423,38 @@ export default function PencatatanAdminPage() {
     return transaksiList.filter((item) => item.tanggal.startsWith(prefix));
   }, [transaksiList, selectedMonth, selectedYear]);
 
-  const { totalPenjualan, totalPengeluaran, totalKeuntungan, jumlahOrder } =
-    useMemo(() => {
-      let penjualan = 0;
-      let pengeluaran = 0;
-      let labaKotor = 0;
-      let orderCount = 0;
+  const {
+    totalPenjualan,
+    totalModalTerjual,
+    totalPengeluaran,
+    totalKeuntungan,
+    jumlahOrder,
+  } = useMemo(() => {
+    let penjualan = 0;
+    let modal = 0;
+    let pengeluaran = 0;
+    let labaKotor = 0;
+    let orderCount = 0;
 
-      for (const item of transaksiBulanIni) {
-        if (item.tipe === "penjualan") {
-          penjualan += item.nominal;
-          labaKotor += item.keuntunganKotor ?? item.nominal;
-          orderCount += 1;
-        } else {
-          pengeluaran += item.nominal;
-        }
+    for (const item of transaksiBulanIni) {
+      if (item.tipe === "penjualan") {
+        penjualan += item.nominal;
+        modal += item.modalTerjual ?? 0;
+        labaKotor += item.keuntunganKotor ?? item.nominal;
+        orderCount += 1;
+      } else {
+        pengeluaran += item.nominal;
       }
+    }
 
-      return {
-        totalPenjualan: penjualan,
-        totalPengeluaran: pengeluaran,
-        totalKeuntungan: labaKotor - pengeluaran,
-        jumlahOrder: orderCount,
-      };
-    }, [transaksiBulanIni]);
+    return {
+      totalPenjualan: penjualan,
+      totalModalTerjual: modal,
+      totalPengeluaran: pengeluaran,
+      totalKeuntungan: labaKotor - pengeluaran,
+      jumlahOrder: orderCount,
+    };
+  }, [transaksiBulanIni]);
 
   const filteredTransaksi = useMemo(() => {
     return transaksiBulanIni.filter((item) => {
@@ -310,53 +479,41 @@ export default function PencatatanAdminPage() {
   };
 
   const openModalPengeluaran = () => {
-    const now = new Date();
-    const isCurrentMonth =
-      now.getFullYear() === selectedYear && now.getMonth() === selectedMonth;
-    const dayStr = isCurrentMonth
-      ? String(now.getDate()).padStart(2, "0")
-      : "01";
-    const defaultDate = `${selectedYear}-${String(selectedMonth + 1).padStart(
-      2,
-      "0"
-    )}-${dayStr}`;
-
     setNamaPengeluaran("");
     setNominalInput("");
-    setTanggalInput(defaultDate);
+    setTanggalInput(getTodayISO());
     setCatatanInput("");
     setIsModalOpen(true);
   };
 
-  const handleSimpanPengeluaran = (e: React.FormEvent) => {
+  const handleSimpanPengeluaran = async (e: React.FormEvent) => {
     e.preventDefault();
     const numericNominal = Number(nominalInput.replace(/\D/g, ""));
     if (!namaPengeluaran.trim() || numericNominal <= 0) return;
 
-    const now = new Date();
-    const jamSekarang = `${String(now.getHours()).padStart(2, "0")}:${String(
-      now.getMinutes()
-    ).padStart(2, "0")}`;
-
-    const newItem: TransaksiItem = {
-      id: `EXP-${Date.now()}`,
-      tipe: "pengeluaran",
-      judul: `Pengeluaran - ${namaPengeluaran.trim()}`,
+    const isSynced = await createExpenseRecord({
+      nama: namaPengeluaran,
       nominal: numericNominal,
       tanggal: tanggalInput,
-      waktu: jamSekarang,
-      catatan: catatanInput.trim() || undefined,
-    };
+      catatan: catatanInput,
+    });
 
-    persistExpenses([newItem, ...getStoredExpenses()]);
     setIsModalOpen(false);
-    setToastMsg("Pengeluaran berhasil dicatat.");
+    setToastMsg(
+      isSynced
+        ? "Pengeluaran berhasil dicatat."
+        : "Pengeluaran dicatat lokal, namun gagal sinkron ke server."
+    );
     setTimeout(() => setToastMsg(null), 3000);
   };
 
-  const handleHapusPengeluaran = (id: string) => {
-    persistExpenses(getStoredExpenses().filter((item) => item.id !== id));
-    setToastMsg("Catatan pengeluaran dihapus.");
+  const handleHapusPengeluaran = async (id: string) => {
+    const isSynced = await removeExpenseRecord(id);
+    setToastMsg(
+      isSynced
+        ? "Catatan pengeluaran dihapus."
+        : "Catatan dihapus lokal, namun gagal sinkron ke server."
+    );
     setTimeout(() => setToastMsg(null), 2500);
   };
 
@@ -382,33 +539,9 @@ export default function PencatatanAdminPage() {
                   Pencatatan Keuangan
                 </h1>
                 <p className="text-xs sm:text-sm text-gray-500 mt-0.5">
-                  Pantau pemasukan penjualan, keuntungan bersih, dan pengeluaran
-                  operasional warung.
+                  Pantau pemasukan penjualan, keuntungan bersih setelah modal,
+                  dan pengeluaran operasional warung.
                 </p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2.5">
-                <div className="inline-flex items-center bg-white border border-gray-200 rounded-full px-2 py-1 shadow-2xs">
-                  <button
-                    type="button"
-                    onClick={handlePrevMonth}
-                    aria-label="Bulan sebelumnya"
-                    className="w-7 h-7 rounded-full hover:bg-gray-100 flex items-center justify-center text-gray-600 transition cursor-pointer"
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                  </button>
-                  <span className="px-3 text-xs sm:text-sm font-bold text-gray-800 min-w-[125px] text-center select-none">
-                    {NAMA_BULAN[selectedMonth]} {selectedYear}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleNextMonth}
-                    aria-label="Bulan berikutnya"
-                    className="w-7 h-7 rounded-full hover:bg-gray-100 flex items-center justify-center text-gray-600 transition cursor-pointer"
-                  >
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                </div>
               </div>
             </div>
 
@@ -477,7 +610,7 @@ export default function PencatatanAdminPage() {
                   {formatRupiah(totalKeuntungan)}
                 </p>
                 <p className="text-[11px] text-amber-600 font-semibold mt-2">
-                  Laba bersih setelah pengeluaran
+                  Modal terjual {formatRupiah(totalModalTerjual)} • Laba bersih
                 </p>
               </div>
 
@@ -524,14 +657,14 @@ export default function PencatatanAdminPage() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <div className="inline-flex bg-gray-100 p-1 rounded-full text-xs font-semibold">
+                  <div className="inline-flex items-center gap-4 mr-1.5 text-xs font-semibold">
                     <button
                       type="button"
                       onClick={() => setFilterTipe("semua")}
-                      className={`px-3.5 py-1.5 rounded-full transition cursor-pointer ${
+                      className={`py-1 transition cursor-pointer ${
                         filterTipe === "semua"
-                          ? "bg-white text-gray-900 shadow-2xs"
-                          : "text-gray-500 hover:text-gray-800"
+                          ? "text-gray-900 font-bold underline underline-offset-4 decoration-2 decoration-yellow-400"
+                          : "text-gray-400 hover:text-gray-700"
                       }`}
                     >
                       Semua
@@ -539,10 +672,10 @@ export default function PencatatanAdminPage() {
                     <button
                       type="button"
                       onClick={() => setFilterTipe("penjualan")}
-                      className={`px-3.5 py-1.5 rounded-full transition cursor-pointer ${
+                      className={`py-1 transition cursor-pointer ${
                         filterTipe === "penjualan"
-                          ? "bg-white text-emerald-700 shadow-2xs"
-                          : "text-gray-500 hover:text-gray-800"
+                          ? "text-emerald-600 font-bold underline underline-offset-4 decoration-2 decoration-emerald-500"
+                          : "text-gray-400 hover:text-emerald-600"
                       }`}
                     >
                       Penjualan
@@ -550,10 +683,10 @@ export default function PencatatanAdminPage() {
                     <button
                       type="button"
                       onClick={() => setFilterTipe("pengeluaran")}
-                      className={`px-3.5 py-1.5 rounded-full transition cursor-pointer ${
+                      className={`py-1 transition cursor-pointer ${
                         filterTipe === "pengeluaran"
-                          ? "bg-white text-red-600 shadow-2xs"
-                          : "text-gray-500 hover:text-gray-800"
+                          ? "text-red-500 font-bold underline underline-offset-4 decoration-2 decoration-red-500"
+                          : "text-gray-400 hover:text-red-500"
                       }`}
                     >
                       Pengeluaran
@@ -611,6 +744,8 @@ export default function PencatatanAdminPage() {
                 <div className="divide-y divide-gray-100">
                   {filteredTransaksi.map((item) => {
                     const isPenjualan = item.tipe === "penjualan";
+                    const labaItem = item.keuntunganKotor ?? 0;
+
                     return (
                       <div
                         key={item.id}
@@ -656,14 +791,31 @@ export default function PencatatanAdminPage() {
                         </div>
 
                         <div className="flex items-center gap-3 shrink-0">
-                          <span
-                            className={`text-xs sm:text-sm font-extrabold ${
-                              isPenjualan ? "text-emerald-600" : "text-red-500"
-                            }`}
-                          >
-                            {isPenjualan ? "+" : "-"}
-                            {formatRupiah(item.nominal)}
-                          </span>
+                          <div className="text-right">
+                            <span
+                              className={`block text-xs sm:text-sm font-extrabold ${
+                                isPenjualan
+                                  ? "text-emerald-600"
+                                  : "text-red-500"
+                              }`}
+                            >
+                              {isPenjualan ? "+" : "-"}
+                              {formatRupiah(item.nominal)}
+                            </span>
+
+                            {isPenjualan && (
+                              <span
+                                className={`block text-[11px] font-semibold mt-0.5 ${
+                                  labaItem < 0
+                                    ? "text-red-500"
+                                    : "text-amber-600"
+                                }`}
+                              >
+                                Untung: {labaItem < 0 ? "-" : "+"}
+                                {formatRupiah(labaItem)}
+                              </span>
+                            )}
+                          </div>
 
                           {!isPenjualan && (
                             <button
