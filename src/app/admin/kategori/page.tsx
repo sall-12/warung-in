@@ -786,7 +786,7 @@ export default function AdminKategoriProdukPage() {
               <button
                 type="button"
                 onClick={openAddProductModal}
-                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 bg-yellow-400 hover:bg-yellow-500 active:scale-[0.99] text-white font-bold text-xs sm:text-sm px-3.5 sm:px-5 py-2 rounded-full whitespace-nowrap transition shadow-2xs cursor-pointer"
+                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 bg-yellow-400 hover:bg-yellow-500 active:scale-[0.99] text-white font-bold text-xs sm:text-sm px-3.5 sm:px-5 py-2 rounded-xl whitespace-nowrap transition shadow-2xs cursor-pointer"
               >
                 <Plus className="w-4 h-4 stroke-[2.5] shrink-0" />
                 <span>Tambah Produk</span>
@@ -795,7 +795,7 @@ export default function AdminKategoriProdukPage() {
               <button
                 type="button"
                 onClick={openCategoryModal}
-                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 border border-amber-400 hover:bg-amber-100 active:scale-[0.99] text-amber-500 font-bold text-xs sm:text-sm px-3.5 sm:px-5 py-2 rounded-full whitespace-nowrap transition shadow-2xs cursor-pointer"
+                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 border border-amber-400 hover:bg-amber-100 active:scale-[0.99] text-amber-500 font-bold text-xs sm:text-sm px-3.5 sm:px-5 py-2 rounded-xl whitespace-nowrap transition shadow-2xs cursor-pointer"
               >
                 <Plus className="w-4 h-4 stroke-[2.5] shrink-0" />
                 <span>Tambah Kategori</span>

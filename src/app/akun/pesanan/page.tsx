@@ -245,13 +245,13 @@ export default function AkunPesananPage() {
         {/* Tombol Kembali */}
         <div className="mb-3.5">
           <Link
-            href="/akun"
+            href="/"
             className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-gray-600 hover:text-amber-600 transition group"
           >
             <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white border border-gray-200 group-hover:border-yellow-400 group-hover:bg-yellow-50 flex items-center justify-center shadow-2xs transition">
               <ChevronLeft className="w-4 h-4 text-gray-700 group-hover:text-amber-600" />
             </span>
-            <span>Kembali ke Akun</span>
+            <span>Kembali</span>
           </Link>
         </div>
 

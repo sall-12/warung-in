@@ -200,7 +200,7 @@ export default function AkunAlamatPage() {
           <button
             type="button"
             onClick={openAddModal}
-            className="inline-flex items-center gap-1.5 bg-yellow-400 hover:bg-yellow-500 text-white font-bold text-xs sm:text-sm px-4 py-2 rounded-full shadow-2xs transition cursor-pointer"
+            className="inline-flex items-center gap-1.5 bg-yellow-400 hover:bg-yellow-500 text-white font-bold text-xs sm:text-sm px-4 py-2 rounded-md shadow-2xs transition cursor-pointer"
           >
             <Plus className="w-4 h-4 stroke-[2.5]" />
             <span>Tambah Alamat</span>

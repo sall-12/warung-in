@@ -4,6 +4,7 @@ import { useState } from "react";
 import Image from "next/image";
 import { Minus, Plus, ShoppingCart } from "lucide-react";
 import { useCart } from "@/context/CartContext";
+import { normalizeStok, type CartMutationResult } from "@/lib/cartStorage";
 import { formatRupiah, resolveImageSrc } from "@/lib/format";
 
 interface ProductCardProps {
@@ -15,7 +16,7 @@ interface ProductCardProps {
     gambar_url: string | null;
   };
   showAddButton: boolean;
-  onAdd: () => void;
+  onAdd: (qty?: number) => CartMutationResult | void;
 }
 
 export default function ProductCard({
@@ -23,26 +24,51 @@ export default function ProductCard({
   showAddButton,
   onAdd,
 }: ProductCardProps) {
-  const { updateQty } = useCart();
+  const { items } = useCart();
   const [qty, setQty] = useState(1);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const imageSrc = resolveImageSrc(product.gambar_url);
-  const isHabis = product.stok <= 0;
+  const stok = normalizeStok(product.stok) ?? 0;
+  const isHabis = stok <= 0;
+  const qtyInCart =
+    items.find((item) => String(item.id) === String(product.id))?.qty ?? 0;
+  const sisaStok = Math.max(0, stok - qtyInCart);
+  const canAdd = !isHabis && sisaStok > 0;
+  const isCartFull = !isHabis && sisaStok <= 0;
+  const maxAddQty = Math.max(1, sisaStok);
+  const effectiveQty = Math.min(Math.max(1, qty), maxAddQty);
+  const displayQty = canAdd ? effectiveQty : 0;
+  const stockLimitNotice = `Maksimal ${stok} item tersedia`;
+  const noticeText = isCartFull && !notice ? stockLimitNotice : notice;
+  const isErrorNotice = isCartFull || !canAdd;
 
   const handleDecrease = () => {
-    setQty((prev) => Math.max(1, prev - 1));
+    setNotice(null);
+    setQty(Math.max(1, effectiveQty - 1));
   };
 
   const handleIncrease = () => {
-    setQty((prev) => Math.min(product.stok, prev + 1));
+    setNotice(null);
+    setQty(Math.min(maxAddQty, effectiveQty + 1));
   };
 
   const handleAddWithQty = () => {
-    if (isHabis) return;
-    onAdd();
-    if (qty > 1) {
-      updateQty(product.id, qty - 1);
+    if (!canAdd) {
+      setNotice(isHabis ? "Stok habis" : stockLimitNotice);
+      return;
     }
+
+    const result = onAdd(effectiveQty);
+    if (result && !result.ok) {
+      setNotice(result.message ?? stockLimitNotice);
+      return;
+    }
+
+    const nextQtyInCart = qtyInCart + effectiveQty;
+    setNotice(
+      result?.message ?? (nextQtyInCart >= stok ? stockLimitNotice : null)
+    );
     setQty(1);
   };
 
@@ -101,7 +127,17 @@ export default function ProductCard({
           </span>
         ) : (
           <p className="text-[11px] sm:text-xs text-gray-500">
-            Stok : {product.stok}
+            Stok : {stok}
+          </p>
+        )}
+
+        {showAddButton && noticeText && (
+          <p
+            className={`text-[10px] sm:text-[11px] font-semibold ${
+              isErrorNotice ? "text-red-500" : "text-amber-600"
+            }`}
+          >
+            {noticeText}
           </p>
         )}
 
@@ -110,14 +146,14 @@ export default function ProductCard({
             {/* Pengatur Jumlah (- [qty] +) di sisi kiri */}
             <div
               className={`inline-flex items-center gap-1 border rounded-full p-0.5 ${
-                isHabis
-                  ? "border-gray-200 bg-gray-100"
-                  : "border-gray-200 bg-gray-50"
+                canAdd
+                  ? "border-gray-200 bg-gray-50"
+                  : "border-gray-200 bg-gray-100"
               }`}
             >
               <button
                 type="button"
-                disabled={isHabis || qty <= 1}
+                disabled={!canAdd || effectiveQty <= 1}
                 onClick={handleDecrease}
                 aria-label={`Kurangi jumlah ${product.nama}`}
                 className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-white hover:bg-gray-100 disabled:opacity-40 text-gray-700 flex items-center justify-center transition cursor-pointer disabled:cursor-not-allowed"
@@ -126,12 +162,12 @@ export default function ProductCard({
               </button>
 
               <span className="min-w-[16px] sm:min-w-[20px] text-center text-[11px] sm:text-xs font-bold text-gray-900">
-                {isHabis ? 0 : qty}
+                {displayQty}
               </span>
 
               <button
                 type="button"
-                disabled={isHabis || qty >= product.stok}
+                disabled={!canAdd || effectiveQty >= sisaStok}
                 onClick={handleIncrease}
                 aria-label={`Tambah jumlah ${product.nama}`}
                 className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-white hover:bg-gray-100 disabled:opacity-40 text-gray-700 flex items-center justify-center transition cursor-pointer disabled:cursor-not-allowed"
@@ -143,9 +179,9 @@ export default function ProductCard({
             {/* Tombol Tambah ke Keranjang di sisi kanan */}
             <button
               type="button"
-              disabled={isHabis}
+              disabled={!canAdd}
               onClick={handleAddWithQty}
-              aria-label={`Tambah ${qty} ${product.nama} ke keranjang`}
+              aria-label={`Tambah ${effectiveQty} ${product.nama} ke keranjang`}
               className="w-7 h-7 sm:w-8 sm:h-8 bg-amber-400 hover:bg-amber-500 disabled:bg-gray-300 text-white rounded-full flex items-center justify-center transition shadow-sm active:scale-95 cursor-pointer disabled:cursor-not-allowed shrink-0"
             >
               <ShoppingCart className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[2.3]" />

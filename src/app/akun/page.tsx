@@ -7,7 +7,6 @@ import {
   ChevronLeft,
   ChevronRight,
   MapPin,
-  ClipboardList,
   Lock,
   LogOut,
   User,
@@ -33,12 +32,6 @@ const ACCOUNT_MENUS: AccountMenu[] = [
     label: "Alamat",
     description: "Atur alamat tujuan pengiriman belanja",
     icon: MapPin,
-  },
-  {
-    href: "/akun/pesanan",
-    label: "Pesanan Saya",
-    description: "Cek status dan riwayat transaksi Anda",
-    icon: ClipboardList,
   },
   {
     href: "/akun/ubah-password",
@@ -526,7 +519,7 @@ export default function AkunPage() {
               <ChevronRight className="w-5 h-5 text-gray-400 group-hover:text-gray-700 group-hover:translate-x-0.5 transition" />
             </button>
 
-            {/* Menu: Alamat, Pesanan Saya, Ganti Kata Sandi */}
+            {/* Menu: Alamat, Ganti Kata Sandi */}
             {ACCOUNT_MENUS.map((menu) => {
               const Icon = menu.icon;
               return (

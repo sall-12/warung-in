@@ -6,11 +6,15 @@ import {
   useEffect,
   useState,
   useSyncExternalStore,
-  ReactNode,
+  type ReactNode,
 } from "react";
 import { supabase } from "@/lib/supabase";
 import { isAdminUser } from "@/lib/auth";
-import { CART_STORAGE_KEY } from "@/lib/cartStorage";
+import {
+  CART_STORAGE_KEY,
+  normalizeStok,
+  type CartMutationResult,
+} from "@/lib/cartStorage";
 
 interface CartItem {
   id: string | number;
@@ -19,6 +23,7 @@ interface CartItem {
   qty: number;
   gambar: string;
   selected: boolean;
+  stok?: number;
 }
 
 interface AddToCartInput {
@@ -27,6 +32,7 @@ interface AddToCartInput {
   harga: number | string;
   gambar?: string | null;
   gambar_url?: string | null;
+  stok?: number | null;
 }
 
 interface CartContextType {
@@ -34,15 +40,26 @@ interface CartContextType {
   totalItems: number;
   isAdmin: boolean;
   isCartLoaded: boolean;
-  addToCart: (product: AddToCartInput) => void;
+  addToCart: (product: AddToCartInput) => CartMutationResult;
   toggleSelectAll: () => void;
   toggleSelectItem: (id: string | number) => void;
-  updateQty: (id: string | number, delta: number) => void;
+  updateQty: (
+    id: string | number,
+    delta: number,
+    maxStok?: number
+  ) => CartMutationResult;
   removeItem: (id: string | number) => void;
   removeSelectedItems: () => void;
 }
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
+
+function failedCartMutation(
+  qty = 0,
+  message?: string
+): CartMutationResult {
+  return { ok: false, added: 0, qty, message };
+}
 
 const SERVER_CART_SNAPSHOT: CartItem[] = [];
 
@@ -86,6 +103,7 @@ function getStoredCartSnapshot(): CartItem[] {
       gambar: String(rawItem.gambar || rawItem.gambar_url || ""),
       selected:
         typeof rawItem.selected === "boolean" ? rawItem.selected : true,
+      stok: normalizeStok(rawItem.stok),
     }));
 
     return cachedCartItems;
@@ -189,8 +207,13 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const activeItems = isAdmin ? [] : items;
   const totalItems = activeItems.reduce((total, item) => total + item.qty, 0);
 
-  const addToCart = (product: AddToCartInput) => {
-    if (isAdmin) return;
+  const addToCart = (product: AddToCartInput): CartMutationResult => {
+    if (isAdmin) {
+      return failedCartMutation(
+        0,
+        "Admin tidak dapat menambahkan produk ke keranjang"
+      );
+    }
 
     const numericPrice =
       typeof product.harga === "number"
@@ -202,15 +225,30 @@ export function CartProvider({ children }: { children: ReactNode }) {
     const existing = currentItems.find(
       (item) => String(item.id) === String(product.id)
     );
+    const existingQty = existing?.qty ?? 0;
+    const stok = normalizeStok(product.stok) ?? existing?.stok;
 
+    if (stok !== undefined && stok <= 0) {
+      return failedCartMutation(existingQty, "Stok habis");
+    }
+
+    if (stok !== undefined && existingQty >= stok) {
+      return failedCartMutation(
+        existingQty,
+        `Maksimal ${stok} item tersedia`
+      );
+    }
+
+    const nextQty = existingQty + 1;
     const nextItems = existing
       ? currentItems.map((item) =>
           String(item.id) === String(product.id)
             ? {
                 ...item,
-                qty: item.qty + 1,
+                qty: nextQty,
                 selected: true,
                 gambar: imageStr || item.gambar,
+                stok: stok ?? item.stok,
               }
             : item
         )
@@ -223,10 +261,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
             qty: 1,
             gambar: imageStr,
             selected: true,
+            stok,
           },
         ];
 
     persistCart(nextItems);
+    return { ok: true, added: 1, qty: nextQty };
   };
 
   const toggleSelectAll = () => {
@@ -251,16 +291,71 @@ export function CartProvider({ children }: { children: ReactNode }) {
     );
   };
 
-  const updateQty = (id: string | number, delta: number) => {
-    if (isAdmin) return;
+  const updateQty = (
+    id: string | number,
+    delta: number,
+    maxStok?: number
+  ): CartMutationResult => {
+    if (isAdmin) {
+      return failedCartMutation();
+    }
+
     const currentItems = getStoredCartSnapshot();
+    const target = currentItems.find((item) => String(item.id) === String(id));
+    if (!target) {
+      return failedCartMutation(0, "Produk tidak ditemukan di keranjang");
+    }
+
+    const safeDelta = Math.trunc(Number(delta));
+    if (!Number.isFinite(safeDelta) || safeDelta === 0) {
+      return failedCartMutation(target.qty, "Jumlah tidak valid");
+    }
+
+    const limit = normalizeStok(maxStok) ?? target.stok;
+
+    if (safeDelta > 0 && limit !== undefined && target.qty >= limit) {
+      return failedCartMutation(
+        target.qty,
+        limit <= 0 ? "Stok habis" : `Maksimal ${limit} item tersedia`
+      );
+    }
+
+    let nextQty = target.qty + safeDelta;
+    let message: string | undefined;
+
+    if (nextQty < 1) {
+      nextQty = 1;
+    }
+
+    if (limit !== undefined && nextQty > limit) {
+      nextQty = Math.max(1, limit);
+      message = `Maksimal ${limit} item tersedia`;
+    }
+
+    if (nextQty === target.qty) {
+      return failedCartMutation(
+        target.qty,
+        message ??
+          (safeDelta > 0
+            ? `Maksimal ${limit ?? target.qty} item tersedia`
+            : "Jumlah minimal 1 item")
+      );
+    }
+
     persistCart(
       currentItems.map((item) =>
         String(item.id) === String(id)
-          ? { ...item, qty: Math.max(1, item.qty + delta) }
+          ? { ...item, qty: nextQty }
           : item
       )
     );
+
+    return {
+      ok: true,
+      added: nextQty - target.qty,
+      qty: nextQty,
+      message,
+    };
   };
 
   const removeItem = (id: string | number) => {

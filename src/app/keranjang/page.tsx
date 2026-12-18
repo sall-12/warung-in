@@ -179,6 +179,8 @@ export default function KeranjangPage() {
             <div className="space-y-3">
               {items.map((item) => {
                 const imgSrc = resolveImageSrc(item.gambar);
+                const atStockLimit =
+                  typeof item.stok === "number" && item.qty >= item.stok;
                 return (
                   <div
                     key={item.id}
@@ -240,32 +242,40 @@ export default function KeranjangPage() {
                     </div>
 
                     {/* Kontrol Kuantitas (- / +) */}
-                    <div className="md:col-span-2 flex items-center justify-between md:justify-center pl-7 md:pl-0">
-                      <span className="md:hidden text-xs text-gray-400">
-                        Jumlah:
-                      </span>
-                      <div className="inline-flex items-center border border-gray-300 rounded-full bg-white overflow-hidden">
-                        <button
-                          type="button"
-                          onClick={() => updateQty(item.id, -1)}
-                          disabled={item.qty <= 1}
-                          aria-label="Kurangi jumlah"
-                          className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center text-gray-600 hover:bg-gray-100 disabled:opacity-35 transition cursor-pointer"
-                        >
-                          <Minus className="w-3.5 h-3.5" />
-                        </button>
-                        <span className="w-8 sm:w-10 text-center text-xs sm:text-sm font-bold text-gray-900">
-                          {item.qty}
+                    <div className="md:col-span-2 flex flex-col items-start md:items-center gap-1 pl-7 md:pl-0">
+                      <div className="flex items-center gap-2">
+                        <span className="md:hidden text-xs text-gray-400">
+                          Jumlah:
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => updateQty(item.id, 1)}
-                          aria-label="Tambah jumlah"
-                          className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center text-gray-600 hover:bg-gray-100 transition cursor-pointer"
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                        </button>
+                        <div className="inline-flex items-center border border-gray-300 rounded-full bg-white overflow-hidden">
+                          <button
+                            type="button"
+                            onClick={() => updateQty(item.id, -1)}
+                            disabled={item.qty <= 1}
+                            aria-label="Kurangi jumlah"
+                            className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center text-gray-600 hover:bg-gray-100 disabled:opacity-35 transition cursor-pointer"
+                          >
+                            <Minus className="w-3.5 h-3.5" />
+                          </button>
+                          <span className="w-8 sm:w-10 text-center text-xs sm:text-sm font-bold text-gray-900">
+                            {item.qty}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => updateQty(item.id, 1)}
+                            disabled={atStockLimit}
+                            aria-label="Tambah jumlah"
+                            className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center text-gray-600 hover:bg-gray-100 disabled:opacity-35 transition cursor-pointer"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </div>
+                      {atStockLimit && (
+                        <span className="text-[10px] sm:text-[11px] font-semibold text-red-500">
+                          Maksimal {item.stok} item tersedia
+                        </span>
+                      )}
                     </div>
 
                     {/* Subtotal + Tombol Hapus Desktop */}
