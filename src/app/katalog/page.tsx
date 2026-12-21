@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Package } from "lucide-react";
+import { supabase } from "@/lib/supabase";
 import { useCart } from "@/context/CartContext";
 import {
   compareStockAvailability,
@@ -17,6 +18,12 @@ import CartToast from "@/components/CartToast";
 const TABS = ["Populer", "Terbaru", "Terlaris"] as const;
 type Tab = (typeof TABS)[number];
 
+interface ProductSalesRow {
+  product_id: string | null;
+  nama: string;
+  total_terjual: number;
+}
+
 function KatalogContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -27,6 +34,8 @@ function KatalogContent() {
 
   const [activeTab, setActiveTab] = useState<Tab>("Populer");
   const [products, setProducts] = useState<ProdukItem[]>([]);
+  const [soldById, setSoldById] = useState<Record<string, number>>({});
+  const [soldByName, setSoldByName] = useState<Record<string, number>>({});
   const [isLoading, setIsLoading] = useState(true);
   const { toastText, handleAddToCart } = useAddToCartToast(isAdmin);
 
@@ -34,11 +43,33 @@ function KatalogContent() {
     let isMounted = true;
 
     const loadProducts = async () => {
-      const productList = await fetchProduk();
+      const [productList, salesRes] = await Promise.all([
+        fetchProduk(),
+        supabase.rpc("get_product_sales_summary"),
+      ]);
 
       if (!isMounted) return;
 
+      const byId: Record<string, number> = {};
+      const byName: Record<string, number> = {};
+
+      if (!salesRes.error && Array.isArray(salesRes.data)) {
+        for (const row of salesRes.data as ProductSalesRow[]) {
+          const qty = Number(row.total_terjual) || 0;
+          if (row.product_id) {
+            const idKey = String(row.product_id);
+            byId[idKey] = (byId[idKey] || 0) + qty;
+          }
+          if (row.nama) {
+            const nameKey = row.nama.trim().toLowerCase();
+            byName[nameKey] = (byName[nameKey] || 0) + qty;
+          }
+        }
+      }
+
       setProducts(productList);
+      setSoldById(byId);
+      setSoldByName(byName);
       setIsLoading(false);
     };
 
@@ -60,6 +91,11 @@ function KatalogContent() {
       return matchSearch && matchCategory;
     });
 
+    const getTotalTerjual = (item: ProdukItem) =>
+      soldById[String(item.id)] ??
+      soldByName[item.nama.trim().toLowerCase()] ??
+      0;
+
     return [...filtered].sort((a, b) => {
       const stockOrder = compareStockAvailability(a, b);
       if (stockOrder !== 0) return stockOrder;
@@ -70,11 +106,11 @@ function KatalogContent() {
         );
       }
       if (activeTab === "Terlaris") {
-        return a.stok - b.stok;
+        return getTotalTerjual(b) - getTotalTerjual(a);
       }
       return 0;
     });
-  }, [products, activeTab, searchKeyword, categoryFilter]);
+  }, [products, soldById, soldByName, activeTab, searchKeyword, categoryFilter]);
 
   return (
     <main className="max-w-7xl mx-auto px-4 sm:px-6 md:px-12 mt-6 sm:mt-8 pb-12">

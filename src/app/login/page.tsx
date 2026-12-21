@@ -206,7 +206,7 @@ export default function LoginPage() {
             <div className="pt-2">
               <button
                 type="submit"
-                className="w-full bg-amber-500 hover:bg-yellow-400 active:scale-[0.99] text-white font-bold text-xs sm:text-sm py-3 rounded-full transition shadow-xs cursor-pointer"
+                className="w-full bg-amber-500 hover:bg-yellow-400 active:scale-[0.99] text-white font-bold text-xs sm:text-sm py-3 rounded-md transition shadow-xs cursor-pointer"
               >
                 Masuk
               </button>

@@ -232,7 +232,7 @@ export default function KeranjangPage() {
                         aria-label={`Hapus ${item.nama}`}
                         className="md:hidden p-2 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 transition cursor-pointer shrink-0"
                       >
-                        <Trash2 className="w-4 h-4" />
+                       
                       </button>
                     </div>
 
@@ -292,7 +292,7 @@ export default function KeranjangPage() {
                         aria-label={`Hapus ${item.nama}`}
                         className="hidden md:flex p-1.5 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 transition cursor-pointer"
                       >
-                        <Trash2 className="w-4 h-4" />
+                        
                       </button>
                     </div>
                   </div>

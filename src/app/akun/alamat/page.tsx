@@ -9,7 +9,6 @@ import {
   MapPin,
   Pencil,
   Trash2,
-  X,
   Check,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
@@ -252,7 +251,7 @@ export default function AkunAlamatPage() {
                         </>
                       )}
                       {item.isPrimary && (
-                        <span className="px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-700 text-[11px] font-bold">
+                        <span className="px-2.5 py-0.5 dtext-amber-700 text-[11px] font-bold">
                           Alamat Utama
                         </span>
                       )}
@@ -315,7 +314,7 @@ export default function AkunAlamatPage() {
               aria-label="Tutup"
               className="absolute top-4 right-4 text-gray-400 hover:text-gray-700 cursor-pointer"
             >
-              <X className="w-5 h-5" />
+            
             </button>
 
             <h3 className="text-base font-bold text-gray-900 mb-4">

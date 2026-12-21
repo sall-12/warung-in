@@ -1,6 +1,6 @@
 export const CART_STORAGE_KEY = "warungin_cart";
 
-export interface StoredCartItem {
+interface StoredCartItem {
   id: string;
   nama: string;
   harga: number;
@@ -32,7 +32,7 @@ export function normalizeStok(value: unknown): number | undefined {
   return Math.max(0, Math.floor(numeric));
 }
 
-export function readStoredCart(): StoredCartItem[] {
+function readStoredCart(): StoredCartItem[] {
   const raw = localStorage.getItem(CART_STORAGE_KEY);
   return raw ? (JSON.parse(raw) as StoredCartItem[]) : [];
 }

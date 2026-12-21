@@ -1,4 +1,4 @@
-export const NAMA_BULAN = [
+const NAMA_BULAN = [
   "Januari",
   "Februari",
   "Maret",
@@ -70,21 +70,23 @@ export function parseIndoDateToISO(tanggalStr: string, fallback = ""): string {
 }
 
 /**
- * Mencocokkan tanggal berformat Indonesia ("Senin, 15 Desember 2026") maupun
- * ISO ("2026-12-15") dengan bulan dan tahun yang dipilih.
+ * Mengembalikan tanggal hari ini dalam format ISO `yyyy-mm-dd`.
  */
-export function matchesMonthYear(
-  tanggalStr: string,
-  monthIndex: number,
-  year: number
-): boolean {
-  const lower = tanggalStr.toLowerCase();
-  const monthName = NAMA_BULAN[monthIndex].toLowerCase();
-  const yearStr = String(year);
-  const isoPrefix = `${yearStr}-${String(monthIndex + 1).padStart(2, "0")}`;
-
-  return (
-    (lower.includes(monthName) && lower.includes(yearStr)) ||
-    tanggalStr.startsWith(isoPrefix)
-  );
+export function getTodayISO(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(
+    2,
+    "0"
+  )}-${String(now.getDate()).padStart(2, "0")}`;
 }
+
+/**
+ * Mengubah tanggal ISO `yyyy-mm-dd` menjadi format "15 Desember 2026".
+ * Jika format tidak sesuai, mengembalikan string aslinya.
+ */
+export function formatTanggalIndo(isoDate: string): string {
+  const [year, month, day] = isoDate.split("-");
+  if (!year || !month || !day) return isoDate;
+  return `${Number(day)} ${NAMA_BULAN[Number(month) - 1]} ${year}`;
+}
+

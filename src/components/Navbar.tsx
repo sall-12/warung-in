@@ -112,7 +112,7 @@ export default function Navbar() {
           {isAdmin ? (
             <Link
               href="/admin"
-              className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl bg-amber-400 hover:bg-amber-500 text-white font-bold text-xs sm:text-sm shadow-2xs transition"
+              className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-1.5 sm:py-2 rounded-lg bg-amber-400 hover:bg-amber-500 text-white font-bold text-xs sm:text-sm shadow-2xs transition"
             >
               <LayoutDashboard className="w-4 h-4 shrink-0" />
               <span>Dashboard</span>

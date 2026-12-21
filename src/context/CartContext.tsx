@@ -26,21 +26,11 @@ interface CartItem {
   stok?: number;
 }
 
-interface AddToCartInput {
-  id: string | number;
-  nama: string;
-  harga: number | string;
-  gambar?: string | null;
-  gambar_url?: string | null;
-  stok?: number | null;
-}
-
 interface CartContextType {
   items: CartItem[];
   totalItems: number;
   isAdmin: boolean;
   isCartLoaded: boolean;
-  addToCart: (product: AddToCartInput) => CartMutationResult;
   toggleSelectAll: () => void;
   toggleSelectItem: (id: string | number) => void;
   updateQty: (
@@ -207,68 +197,6 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const activeItems = isAdmin ? [] : items;
   const totalItems = activeItems.reduce((total, item) => total + item.qty, 0);
 
-  const addToCart = (product: AddToCartInput): CartMutationResult => {
-    if (isAdmin) {
-      return failedCartMutation(
-        0,
-        "Admin tidak dapat menambahkan produk ke keranjang"
-      );
-    }
-
-    const numericPrice =
-      typeof product.harga === "number"
-        ? product.harga
-        : Number(String(product.harga).replace(/[^0-9]/g, "")) || 0;
-
-    const imageStr = product.gambar || product.gambar_url || "";
-    const currentItems = getStoredCartSnapshot();
-    const existing = currentItems.find(
-      (item) => String(item.id) === String(product.id)
-    );
-    const existingQty = existing?.qty ?? 0;
-    const stok = normalizeStok(product.stok) ?? existing?.stok;
-
-    if (stok !== undefined && stok <= 0) {
-      return failedCartMutation(existingQty, "Stok habis");
-    }
-
-    if (stok !== undefined && existingQty >= stok) {
-      return failedCartMutation(
-        existingQty,
-        `Maksimal ${stok} item tersedia`
-      );
-    }
-
-    const nextQty = existingQty + 1;
-    const nextItems = existing
-      ? currentItems.map((item) =>
-          String(item.id) === String(product.id)
-            ? {
-                ...item,
-                qty: nextQty,
-                selected: true,
-                gambar: imageStr || item.gambar,
-                stok: stok ?? item.stok,
-              }
-            : item
-        )
-      : [
-          ...currentItems,
-          {
-            id: product.id,
-            nama: product.nama,
-            harga: numericPrice,
-            qty: 1,
-            gambar: imageStr,
-            selected: true,
-            stok,
-          },
-        ];
-
-    persistCart(nextItems);
-    return { ok: true, added: 1, qty: nextQty };
-  };
-
   const toggleSelectAll = () => {
     if (isAdmin) return;
     const currentItems = getStoredCartSnapshot();
@@ -377,7 +305,6 @@ export function CartProvider({ children }: { children: ReactNode }) {
         totalItems,
         isAdmin,
         isCartLoaded,
-        addToCart,
         toggleSelectAll,
         toggleSelectItem,
         updateQty,

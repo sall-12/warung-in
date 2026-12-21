@@ -32,6 +32,26 @@ import {
   subscribeOrders,
 } from "@/lib/orderStore";
 
+type OrderFilterGroup = "ALL" | "MASUK" | "PROSES" | "SELESAI" | "GAGAL";
+
+const ORDER_STATUS_GROUPS: Record<
+  Exclude<OrderFilterGroup, "ALL">,
+  AdminOrderStatus[]
+> = {
+  MASUK: ["Pesanan Masuk", "Bukti Ditolak"],
+  PROSES: ["Dikonfirmasi", "Diproses", "Sedang Diantar"],
+  SELESAI: ["Selesai"],
+  GAGAL: ["Gagal"],
+};
+
+function matchesOrderFilterGroup(
+  order: SharedOrder,
+  filterGroup: OrderFilterGroup
+): boolean {
+  if (filterGroup === "ALL") return true;
+  return ORDER_STATUS_GROUPS[filterGroup].includes(order.adminStatus);
+}
+
 const ALASAN_TOLAK_CEPAT = [
   "Foto bukti transfer buram / tidak terbaca",
   "Nominal transfer tidak sesuai total tagihan",
@@ -57,9 +77,7 @@ export default function AdminPesananPage() {
     initOrdersSync("all");
   }, []);
 
-  const [filterGroup, setFilterGroup] = useState<
-    "ALL" | "MASUK" | "PROSES" | "SELESAI" | "GAGAL"
-  >("ALL");
+  const [filterGroup, setFilterGroup] = useState<OrderFilterGroup>("ALL");
 
   const [filterTanggal, setFilterTanggal] = useState("");
 
@@ -71,9 +89,6 @@ export default function AdminPesananPage() {
     "NONE" | "REJECT_PROOF" | "REJECT_ORDER"
   >("NONE");
   const [rejectReason, setRejectReason] = useState("");
-
-  const [isFailingMode, setIsFailingMode] = useState(false);
-  const [failReason, setFailReason] = useState("");
 
   const [isLoading, setIsLoading] = useState(false);
   const [loadingMsg, setLoadingMsg] = useState({
@@ -94,14 +109,10 @@ export default function AdminPesananPage() {
   };
 
   const openDetailModal = (order: SharedOrder) => {
-    setIsFailingMode(false);
-    setFailReason("");
     setDetailOrder(order);
   };
 
   const closeDetailModal = () => {
-    setIsFailingMode(false);
-    setFailReason("");
     setDetailOrder(null);
   };
 
@@ -111,30 +122,22 @@ export default function AdminPesananPage() {
       )
     : orders;
 
-  const countMasuk = ordersByDate.filter((o) =>
-    ["Pesanan Masuk", "Bukti Ditolak"].includes(o.adminStatus)
+  const countMasuk = ordersByDate.filter((order) =>
+    matchesOrderFilterGroup(order, "MASUK")
   ).length;
-  const countProses = ordersByDate.filter((o) =>
-    ["Dikonfirmasi", "Diproses", "Sedang Diantar"].includes(o.adminStatus)
+  const countProses = ordersByDate.filter((order) =>
+    matchesOrderFilterGroup(order, "PROSES")
   ).length;
-  const countSelesai = ordersByDate.filter(
-    (o) => o.adminStatus === "Selesai"
+  const countSelesai = ordersByDate.filter((order) =>
+    matchesOrderFilterGroup(order, "SELESAI")
   ).length;
-  const countGagal = ordersByDate.filter(
-    (o) => o.adminStatus === "Gagal"
+  const countGagal = ordersByDate.filter((order) =>
+    matchesOrderFilterGroup(order, "GAGAL")
   ).length;
 
-  const displayedOrders = ordersByDate.filter((order) => {
-    if (filterGroup === "MASUK")
-      return ["Pesanan Masuk", "Bukti Ditolak"].includes(order.adminStatus);
-    if (filterGroup === "PROSES")
-      return ["Dikonfirmasi", "Diproses", "Sedang Diantar"].includes(
-        order.adminStatus
-      );
-    if (filterGroup === "SELESAI") return order.adminStatus === "Selesai";
-    if (filterGroup === "GAGAL") return order.adminStatus === "Gagal";
-    return true;
-  });
+  const displayedOrders = ordersByDate.filter((order) =>
+    matchesOrderFilterGroup(order, filterGroup)
+  );
 
   const handleAdvanceStatus = async (
     order: SharedOrder,
@@ -207,30 +210,6 @@ export default function AdminPesananPage() {
       }
     } catch (err) {
       alert(err instanceof Error ? err.message : "Gagal menolak pesanan.");
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleConfirmFailOrder = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!detailOrder || !failReason.trim()) return;
-
-    const targetOrder = detailOrder;
-    const trimmedReason = failReason.trim();
-
-    closeDetailModal();
-    setLoadingMsg({
-      title: "Menolak Pesanan...",
-      subtitle: `Status ${targetOrder.id} sedang diubah menjadi Gagal.`,
-    });
-    setIsLoading(true);
-    try {
-      await markOrderAsFailed(targetOrder.id, trimmedReason);
-    } catch (err) {
-      alert(
-        err instanceof Error ? err.message : "Gagal menolak pesanan."
-      );
     } finally {
       setIsLoading(false);
     }
@@ -440,9 +419,9 @@ export default function AdminPesananPage() {
             </button>
           </div>
 
-          {/* Filter Tanggal (Disamakan dengan halaman Pencatatan) */}
+          {/* Filter Tanggal*/}
           <div className="flex flex-wrap items-center justify-between gap-2.5 mb-5">
-            <div className="inline-flex items-center gap-1.5 bg-white border border-gray-200 hover:border-yellow-400 rounded-full px-3.5 py-1.5 text-xs text-gray-700 shadow-2xs transition">
+            <div className="inline-flex items-center gap-1.5 bg-white border border-gray-200 hover:border-yellow-400 rounded-md px-3.5 py-1.5 text-xs text-gray-700 shadow-2xs transition">
               <Calendar className="w-3.5 h-3.5 text-amber-500 shrink-0" />
               <input
                 type="date"
@@ -458,7 +437,6 @@ export default function AdminPesananPage() {
                   aria-label="Reset tanggal"
                   className="text-gray-400 hover:text-red-500 cursor-pointer"
                 >
-                  <X className="w-3.5 h-3.5" />
                 </button>
               )}
             </div>
@@ -698,7 +676,7 @@ export default function AdminPesananPage() {
                             setRejectReason("");
                             setPaymentActionMode("REJECT_ORDER");
                           }}
-                          className="flex-1 py-2.5 rounded-full border border-red-300 bg-red-50 hover:bg-red-100 text-red-600 font-bold text-xs sm:text-sm transition cursor-pointer flex items-center justify-center gap-1.5"
+                          className="flex-1 py-2.5 rounded-md border border-red-300 bg-red-50 hover:bg-red-100 text-red-600 font-bold text-xs sm:text-sm transition cursor-pointer flex items-center justify-center gap-1.5"
                         >
                           <XCircle className="w-4 h-4" />
                           <span>Tolak Pesanan</span>
@@ -712,7 +690,7 @@ export default function AdminPesananPage() {
                               "Mengonfirmasi Pesanan COD..."
                             )
                           }
-                          className="flex-1 py-2.5 rounded-full bg-yellow-400 hover:bg-yellow-500 text-white font-bold text-xs sm:text-sm transition cursor-pointer flex items-center justify-center gap-1.5"
+                          className="flex-1 py-2.5 rounded-md bg-yellow-400 hover:bg-yellow-500 text-white font-bold text-xs sm:text-sm transition cursor-pointer flex items-center justify-center gap-1.5"
                         >
                           <Check className="w-4 h-4 stroke-[2.5]" />
                           <span>Konfirmasi</span>
@@ -759,13 +737,13 @@ export default function AdminPesananPage() {
                         <button
                           type="button"
                           onClick={() => setPaymentActionMode("NONE")}
-                          className="flex-1 py-2 rounded-full border border-gray-300 text-gray-700 font-semibold text-xs hover:bg-gray-50 transition cursor-pointer"
+                          className="flex-1 py-2 rounded-md border border-gray-300 text-gray-700 font-semibold text-xs hover:bg-gray-50 transition cursor-pointer"
                         >
                           Batal
                         </button>
                         <button
                           type="submit"
-                          className="flex-1 py-2 rounded-full bg-red-600 hover:bg-red-700 text-white font-bold text-xs transition cursor-pointer"
+                          className="flex-1 py-2 rounded-md bg-red-600 hover:bg-red-700 text-white font-bold text-xs transition cursor-pointer"
                         >
                           Tolak Pesanan
                         </button>
@@ -832,7 +810,7 @@ export default function AdminPesananPage() {
                             setRejectReason("");
                             setPaymentActionMode("REJECT_PROOF");
                           }}
-                          className="flex-1 py-2.5 rounded-full border border-orange-300 bg-orange-50 hover:bg-orange-100 text-orange-700 font-bold text-xs sm:text-sm transition cursor-pointer flex items-center justify-center gap-1.5"
+                          className="flex-1 py-2.5 rounded-md border border-orange-300 bg-orange-50 hover:bg-orange-100 text-orange-700 font-bold text-xs sm:text-sm transition cursor-pointer flex items-center justify-center gap-1.5"
                         >
                           <RotateCcw className="w-3.5 h-3.5" />
                           <span>Tolak Bukti</span>
@@ -846,7 +824,7 @@ export default function AdminPesananPage() {
                               "Mengonfirmasi Pembayaran..."
                             )
                           }
-                          className="flex-1 py-2.5 rounded-full bg-yellow-400 hover:bg-yellow-500 text-white font-bold text-xs sm:text-sm transition cursor-pointer flex items-center justify-center gap-1.5"
+                          className="flex-1 py-2.5 rounded-md bg-yellow-400 hover:bg-yellow-500 text-white font-bold text-xs sm:text-sm transition cursor-pointer flex items-center justify-center gap-1.5"
                         >
                           <Check className="w-4 h-4 stroke-[2.5]" />
                           <span>Konfirmasi</span>
@@ -859,7 +837,7 @@ export default function AdminPesananPage() {
                           setRejectReason("");
                           setPaymentActionMode("REJECT_ORDER");
                         }}
-                        className="w-full py-2.5 rounded-full border border-red-200 bg-red-50 hover:bg-red-100 text-red-600 font-bold text-xs transition cursor-pointer flex items-center justify-center gap-1.5"
+                        className="w-full py-2.5 rounded-md border border-red-200 bg-red-50 hover:bg-red-100 text-red-600 font-bold text-xs transition cursor-pointer flex items-center justify-center gap-1.5"
                       >
                         <XCircle className="w-3.5 h-3.5" />
                         <span>Tolak Pesanan</span>
@@ -882,7 +860,7 @@ export default function AdminPesananPage() {
                               key={alasan}
                               type="button"
                               onClick={() => setRejectReason(alasan)}
-                              className={`px-2.5 py-1 rounded-full text-[11px] font-medium border transition cursor-pointer ${
+                              className={`px-2.5 py-1 rounded-md text-[11px] font-medium border transition cursor-pointer ${
                                 rejectReason === alasan
                                   ? "bg-orange-500 text-white border-orange-500"
                                   : "bg-gray-50 text-gray-600 border-gray-200 hover:border-orange-300"
@@ -907,13 +885,13 @@ export default function AdminPesananPage() {
                         <button
                           type="button"
                           onClick={() => setPaymentActionMode("NONE")}
-                          className="flex-1 py-2 rounded-full border border-gray-300 text-gray-700 font-semibold text-xs hover:bg-gray-50 transition cursor-pointer"
+                          className="flex-1 py-2 rounded-md border border-gray-300 text-gray-700 font-semibold text-xs hover:bg-gray-50 transition cursor-pointer"
                         >
                           Batal
                         </button>
                         <button
                           type="submit"
-                          className="flex-1 py-2 rounded-full bg-orange-500 hover:bg-orange-600 text-white font-bold text-xs transition cursor-pointer"
+                          className="flex-1 py-2 rounded-md bg-orange-500 hover:bg-orange-600 text-white font-bold text-xs transition cursor-pointer"
                         >
                           Tolak Bukti
                         </button>
@@ -961,13 +939,13 @@ export default function AdminPesananPage() {
                         <button
                           type="button"
                           onClick={() => setPaymentActionMode("NONE")}
-                          className="flex-1 py-2 rounded-full border border-gray-300 text-gray-700 font-semibold text-xs hover:bg-gray-50 transition cursor-pointer"
+                          className="flex-1 py-2 rounded-md border border-gray-300 text-gray-700 font-semibold text-xs hover:bg-gray-50 transition cursor-pointer"
                         >
                           Batal
                         </button>
                         <button
                           type="submit"
-                          className="flex-1 py-2 rounded-full bg-red-600 hover:bg-red-700 text-white font-bold text-xs transition cursor-pointer"
+                          className="flex-1 py-2 rounded-md bg-red-600 hover:bg-red-700 text-white font-bold text-xs transition cursor-pointer"
                         >
                           Tolak Pesanan
                         </button>
@@ -999,7 +977,7 @@ export default function AdminPesananPage() {
                 aria-label="Tutup"
                 className="absolute top-4 right-4 text-gray-400 hover:text-gray-700 cursor-pointer"
               >
-                <X className="w-5 h-5" />
+              
               </button>
 
               <div className="flex items-center gap-2 mb-1">
@@ -1019,23 +997,6 @@ export default function AdminPesananPage() {
               <p className="text-xs text-gray-400 mb-4">
                 {detailOrder.tanggal} • {detailOrder.waktu}
               </p>
-
-              <div className="bg-amber-50/50 border border-amber-100 rounded-xl p-3.5 mb-4 space-y-2">
-                {detailOrder.items.map((item, idx) => (
-                  <div
-                    key={idx}
-                    className="flex justify-between text-xs sm:text-sm"
-                  >
-                    <span className="text-gray-800 font-medium">
-                      {item.nama}{" "}
-                      <span className="text-gray-500">x{item.qty}</span>
-                    </span>
-                    <span className="font-bold text-gray-900">
-                      {formatRupiah(item.harga * item.qty)}
-                    </span>
-                  </div>
-                ))}
-              </div>
 
               <div className="space-y-2.5 text-xs text-gray-600 mb-5">
                 <div className="flex items-start gap-2">
@@ -1064,6 +1025,22 @@ export default function AdminPesananPage() {
                   </span>
                 </div>
               </div>
+              <div className="bg-amber-50/50 border border-amber-100 rounded-xl p-3.5 mb-4 space-y-2">
+                {detailOrder.items.map((item, idx) => (
+                  <div
+                    key={idx}
+                    className="flex justify-between text-xs sm:text-sm"
+                  >
+                    <span className="text-gray-800 font-medium">
+                      {item.nama}{" "}
+                      <span className="text-gray-500">x{item.qty}</span>
+                    </span>
+                    <span className="font-bold text-gray-900">
+                      {formatRupiah(item.harga * item.qty)}
+                    </span>
+                  </div>
+                ))}
+              </div>
 
               {detailOrder.adminStatus === "Gagal" && detailOrder.alasanGagal && (
                 <div className="mb-4 rounded-xl bg-red-50 border border-red-200 p-3 text-xs text-red-700">
@@ -1078,74 +1055,10 @@ export default function AdminPesananPage() {
                 </span>
               </div>
 
-              {!["Selesai", "Gagal"].includes(detailOrder.adminStatus) && (
-                <div className="mb-3">
-                  {!isFailingMode ? (
-                    <button
-                      type="button"
-                      onClick={() => setIsFailingMode(true)}
-                      className="w-full py-2.5 rounded-full border border-red-200 bg-red-50 hover:bg-red-100 text-red-600 font-bold text-xs transition cursor-pointer flex items-center justify-center gap-1.5"
-                    >
-                      <XCircle className="w-3.5 h-3.5" />
-                      <span>Tolak / Batalkan Pesanan</span>
-                    </button>
-                  ) : (
-                    <form
-                      onSubmit={handleConfirmFailOrder}
-                      className="rounded-2xl bg-red-50/70 border border-red-200 p-3.5 space-y-2.5"
-                    >
-                      <label className="block text-xs font-bold text-red-700">
-                        Alasan Penolakan Pesanan
-                      </label>
-                      <div className="flex flex-wrap gap-1.5">
-                        {ALASAN_GAGAL_CEPAT.map((alasan) => (
-                          <button
-                            key={alasan}
-                            type="button"
-                            onClick={() => setFailReason(alasan)}
-                            className={`px-2.5 py-1 rounded-full text-[11px] font-medium border transition cursor-pointer ${
-                              failReason === alasan
-                                ? "bg-red-500 text-white border-red-500"
-                                : "bg-white text-gray-600 border-gray-200 hover:border-red-300"
-                            }`}
-                          >
-                            {alasan}
-                          </button>
-                        ))}
-                      </div>
-                      <input
-                        type="text"
-                        required
-                        autoFocus
-                        value={failReason}
-                        onChange={(e) => setFailReason(e.target.value)}
-                        placeholder="Tulis alasan pesanan ditolak / dibatalkan..."
-                        className="w-full bg-white border border-red-300 rounded-xl px-3 py-2 text-xs text-gray-900 focus:outline-none focus:ring-2 focus:ring-red-100"
-                      />
-                      <div className="flex gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setIsFailingMode(false)}
-                          className="flex-1 py-2 rounded-full bg-white border border-gray-300 text-gray-700 font-semibold text-xs hover:bg-gray-50 transition cursor-pointer"
-                        >
-                          Batal
-                        </button>
-                        <button
-                          type="submit"
-                          className="flex-1 py-2 rounded-full bg-red-600 hover:bg-red-700 text-white font-bold text-xs transition cursor-pointer"
-                        >
-                          Tolak Pesanan
-                        </button>
-                      </div>
-                    </form>
-                  )}
-                </div>
-              )}
-
               <button
                 type="button"
                 onClick={closeDetailModal}
-                className="w-full bg-yellow-400 hover:bg-yellow-500 text-white font-bold text-sm py-2.5 rounded-full transition cursor-pointer"
+                className="w-full bg-yellow-400 hover:bg-yellow-500 text-white font-bold text-sm py-2.5 rounded-md transition cursor-pointer"
               >
                 Tutup
               </button>

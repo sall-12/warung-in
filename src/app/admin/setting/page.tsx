@@ -6,7 +6,6 @@ import {
   ChevronRight,
   Lock,
   Pencil,
-  X,
   AlertCircle,
   Eye,
   EyeOff,
@@ -71,6 +70,7 @@ export default function AdminSettingPage() {
     subtitle: "Mohon tunggu sebentar.",
   });
   const [statusMsg, setStatusMsg] = useState<StatusMessage | null>(null);
+  const accountEmail = authEmail || profile.email;
 
   useEffect(() => {
     let isMounted = true;
@@ -234,20 +234,24 @@ export default function AdminSettingPage() {
     e: React.KeyboardEvent<HTMLInputElement>
   ) => {
     if (e.key === "Backspace") {
-      if (otpDigits[index]) {
-        const nextDigits = [...otpDigits];
-        nextDigits[index] = "";
-        setOtpDigits(nextDigits);
-      } else if (index > 0) {
-        const nextDigits = [...otpDigits];
-        nextDigits[index - 1] = "";
-        setOtpDigits(nextDigits);
-        otpInputRefs.current[index - 1]?.focus();
+      const targetIndex = otpDigits[index] ? index : index - 1;
+      if (targetIndex < 0) return;
+      const nextDigits = [...otpDigits];
+      nextDigits[targetIndex] = "";
+      setOtpDigits(nextDigits);
+      if (targetIndex !== index) {
+        otpInputRefs.current[targetIndex]?.focus();
       }
-    } else if (e.key === "ArrowLeft" && index > 0) {
+      return;
+    }
+
+    if (e.key === "ArrowLeft" && index > 0) {
       e.preventDefault();
       otpInputRefs.current[index - 1]?.focus();
-    } else if (e.key === "ArrowRight" && index < 5) {
+      return;
+    }
+
+    if (e.key === "ArrowRight" && index < 5) {
       e.preventDefault();
       otpInputRefs.current[index + 1]?.focus();
     }
@@ -290,7 +294,7 @@ export default function AdminSettingPage() {
 
     try {
       const { error } = await supabase.auth.signInWithPassword({
-        email: authEmail || profile.email,
+        email: accountEmail,
         password: currentPassword,
       });
 
@@ -315,7 +319,7 @@ export default function AdminSettingPage() {
 
   // Tahap 1B (Lupa Kata Sandi): Kirim kode OTP ke email admin
   const handleSendForgotOtp = async () => {
-    const targetEmail = authEmail || profile.email;
+    const targetEmail = accountEmail;
     if (!targetEmail || isLoading) return;
     setPasswordError("");
     setIsPasswordModalOpen(false);
@@ -370,7 +374,7 @@ export default function AdminSettingPage() {
 
     try {
       const { error } = await supabase.auth.verifyOtp({
-        email: authEmail || profile.email,
+        email: accountEmail,
         token: cleanedOtp,
         type: "recovery",
       });
@@ -625,7 +629,7 @@ export default function AdminSettingPage() {
                 aria-label="Tutup"
                 className="absolute top-4 right-4 text-gray-400 hover:text-gray-700 cursor-pointer"
               >
-                <X className="w-5 h-5" />
+  
               </button>
 
               <h3 className="text-base font-bold text-gray-900 mb-1">
@@ -721,7 +725,7 @@ export default function AdminSettingPage() {
                   aria-label="Tutup"
                   className="absolute top-5 right-5 text-gray-400 hover:text-gray-700 cursor-pointer"
                 >
-                  <X className="w-5 h-5" />
+                 
                 </button>
 
                 <h3 className="text-lg sm:text-xl font-extrabold text-gray-900 mb-1.5">
@@ -819,7 +823,7 @@ export default function AdminSettingPage() {
                 aria-label="Tutup"
                 className="absolute top-4 right-4 text-gray-400 hover:text-gray-700 cursor-pointer"
               >
-                <X className="w-5 h-5" />
+            
               </button>
 
               <div className="flex items-center gap-2 mb-1">

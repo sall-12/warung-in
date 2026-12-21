@@ -190,7 +190,7 @@ export default function AdminSidebar() {
 
           <button
             type="button"
-            onClick={() => setIsLogoutOpen(true)}
+            onClick={openLogoutModal}
             className="w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-red-600 hover:bg-red-50 font-semibold text-xs sm:text-sm transition cursor-pointer text-left"
           >
             <LogOut className="w-4 h-4" />

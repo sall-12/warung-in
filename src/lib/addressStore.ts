@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/supabase";
+import { createId } from "@/lib/id";
 
 export interface UserAddress {
   id: string;
@@ -25,13 +26,6 @@ function getStorageKey(userId: string): string {
   return `warungin_addresses_v2_${userId}`;
 }
 
-function createAddressId(): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return crypto.randomUUID();
-  }
-  return `addr-${Math.random().toString(36).slice(2, 11)}`;
-}
-
 const SERVER_SNAPSHOT: UserAddress[] = [];
 let cachedUserId: string | null = null;
 let cachedAddresses: UserAddress[] = [];
@@ -50,7 +44,7 @@ function readLocalAddresses(userId: string): UserAddress[] {
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
     return (parsed as UserAddress[]).map((item, idx) => ({
-      id: String(item.id || createAddressId()),
+      id: String(item.id || createId("addr")),
       userId,
       nama: String(item.nama || ""),
       noHp: String(item.noHp || ""),
@@ -120,7 +114,7 @@ export async function initAddressesSync(
   if (localList.length === 0 && fallbackProfile?.alamat?.trim()) {
     localList = [
       {
-        id: createAddressId(),
+        id: createId("addr"),
         userId,
         nama: fallbackProfile.nama?.trim() || "Pelanggan",
         noHp: fallbackProfile.noHp?.trim() || "",
@@ -160,7 +154,7 @@ export async function initAddressesSync(
     if (localList.length > 0) {
       await supabase.from("user_addresses").upsert(
         localList.map((item) => ({
-          id: UUID_REGEX.test(item.id) ? item.id : createAddressId(),
+          id: UUID_REGEX.test(item.id) ? item.id : createId("addr"),
           user_id: userId,
           nama: item.nama,
           no_hp: item.noHp,
@@ -182,7 +176,7 @@ export async function addUserAddress(
   const shouldBePrimary = current.length === 0 || Boolean(input.isPrimary);
 
   const created: UserAddress = {
-    id: createAddressId(),
+    id: createId("addr"),
     userId,
     nama: input.nama.trim(),
     noHp: input.noHp.trim(),

@@ -21,14 +21,11 @@ import {
   Loader2,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { uploadProductImage } from "@/lib/storage";
+import { formatRupiah } from "@/lib/format";
+import type { CategoryItem } from "@/lib/products";
 import LoadingPopup from "@/components/LoadingPopup";
 import AdminSidebar from "@/components/AdminSidebar";
-
-interface CategoryItem {
-  id: string;
-  nama: string;
-  gambar_url: string | null;
-}
 
 interface ProductItem {
   id: string;
@@ -38,31 +35,6 @@ interface ProductItem {
   harga_modal: number;
   stok: number;
   gambar_url: string | null;
-}
-
-async function uploadImageToSupabase(
-  file: File,
-  folderPrefix = ""
-): Promise<string> {
-  const fileExt = file.name.split(".").pop() || "jpg";
-  const randomName = `${Date.now()}-${Math.random()
-    .toString(36)
-    .substring(2, 8)}.${fileExt}`;
-  const filePath = folderPrefix ? `${folderPrefix}/${randomName}` : randomName;
-
-  const { error: uploadError } = await supabase.storage
-    .from("produk")
-    .upload(filePath, file, {
-      cacheControl: "3600",
-      upsert: false,
-    });
-
-  if (uploadError) {
-    throw new Error("Gagal upload gambar: " + uploadError.message);
-  }
-
-  const { data } = supabase.storage.from("produk").getPublicUrl(filePath);
-  return data.publicUrl;
 }
 
 export default function AdminKategoriProdukPage() {
@@ -141,9 +113,6 @@ export default function AdminKategoriProdukPage() {
     setStockTableFilter(nextFilter);
     stockTabRefs.current[nextFilter]?.focus();
   };
-
-  const formatRupiah = (angka: number) =>
-    "Rp" + angka.toLocaleString("id-ID");
 
   const getCategoryName = (categoryId: string | null) =>
     categories.find((c) => c.id === categoryId)?.nama || "Umum";
@@ -303,7 +272,7 @@ export default function AdminKategoriProdukPage() {
         : null;
 
       if (selectedImageFile) {
-        finalGambarUrl = await uploadImageToSupabase(selectedImageFile);
+        finalGambarUrl = await uploadProductImage(selectedImageFile);
       }
 
       const payload = {
@@ -400,7 +369,7 @@ export default function AdminKategoriProdukPage() {
       let finalGambarUrl: string | null = null;
 
       if (categoryImageFile) {
-        finalGambarUrl = await uploadImageToSupabase(
+        finalGambarUrl = await uploadProductImage(
           categoryImageFile,
           "kategori"
         );
@@ -509,7 +478,7 @@ export default function AdminKategoriProdukPage() {
     setUploadingPhotoId(categoryId);
 
     try {
-      const finalGambarUrl = await uploadImageToSupabase(file, "kategori");
+      const finalGambarUrl = await uploadProductImage(file, "kategori");
 
       const { data, error } = await supabase
         .from("categories")
@@ -759,7 +728,7 @@ export default function AdminKategoriProdukPage() {
                 aria-label="Filter Kategori"
                 value={selectedCategoryFilter}
                 onChange={(e) => setSelectedCategoryFilter(e.target.value)}
-                className="w-full lg:w-48 appearance-none bg-white border border-gray-300 hover:border-yellow-400 focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 rounded-full py-2 pl-4 pr-9 text-xs sm:text-sm font-medium text-gray-700 focus:outline-none transition cursor-pointer"
+                className="w-full lg:w-48 appearance-none bg-white border border-gray-300 hover:border-yellow-400 focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 rounded-xl py-2 pl-4 pr-9 text-xs sm:text-sm font-medium text-gray-700 focus:outline-none transition cursor-pointer"
               >
                 <option value="ALL">Semua Kategori</option>
                 {categories.map((cat) => (
@@ -778,7 +747,7 @@ export default function AdminKategoriProdukPage() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search..."
-                className="w-full bg-gray-50/70 focus:bg-white border border-gray-300 focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 rounded-full py-2 pl-10 pr-4 text-xs sm:text-sm text-gray-800 placeholder:text-gray-400 focus:outline-none transition"
+                className="w-full bg-gray-50/70 focus:bg-white border border-gray-300 focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 rounded-xl py-2 pl-10 pr-4 text-xs sm:text-sm text-gray-800 placeholder:text-gray-400 focus:outline-none transition"
               />
             </div>
 
@@ -1003,7 +972,7 @@ export default function AdminKategoriProdukPage() {
                       </h2>
                     </div>
                     {outOfStockProducts.length > 0 && (
-                      <span className="text-[11px] font-bold text-red-600 bg-red-50 border border-red-200 px-3 py-0.5 rounded-full">
+                      <span className="text-[11px] font-bold text-red-600 bg-red-50 border border-red-200 px-3 py-0.5 rounded-md">
                         Perlu Restock
                       </span>
                     )}
@@ -1068,7 +1037,7 @@ export default function AdminKategoriProdukPage() {
                 aria-label="Tutup"
                 className="absolute top-4 right-4 text-gray-400 hover:text-gray-700 cursor-pointer"
               >
-                <X className="w-5 h-5" />
+                
               </button>
 
               <h3 className="text-base sm:text-lg font-bold text-gray-900 mb-1">
@@ -1221,13 +1190,13 @@ export default function AdminKategoriProdukPage() {
                   <button
                     type="button"
                     onClick={() => setIsProductModalOpen(false)}
-                    className="flex-1 py-2.5 rounded-full border border-gray-300 text-gray-700 font-semibold hover:bg-gray-50 transition cursor-pointer"
+                    className="flex-1 py-2.5 rounded-full border border-amber-300 text-amber-700 font-semibold hover:bg-amber-50 transition cursor-pointer"
                   >
                     Batal
                   </button>
                   <button
                     type="submit"
-                    className="flex-1 py-2.5 rounded-full bg-yellow-400 hover:bg-yellow-500 text-white font-bold transition cursor-pointer flex items-center justify-center gap-1.5"
+                    className="flex-1 py-2.5 rounded-full bg-amber-400 hover:bg-amber-500 text-white font-bold transition cursor-pointer flex items-center justify-center gap-1.5"
                   >
                     <Check className="w-4 h-4 stroke-[2.5]" />
                     <span>{editingProduct ? "Simpan Perubahan" : "Simpan"}</span>
@@ -1258,7 +1227,6 @@ export default function AdminKategoriProdukPage() {
                 aria-label="Tutup"
                 className="absolute top-4 right-4 text-gray-400 hover:text-gray-700 cursor-pointer"
               >
-                <X className="w-5 h-5" />
               </button>
 
               <h3 className="text-base sm:text-lg font-bold text-gray-900 mb-1">
@@ -1279,7 +1247,7 @@ export default function AdminKategoriProdukPage() {
                     onClick={() => setErrorBanner(null)}
                     className="text-red-400 hover:text-red-700 cursor-pointer"
                   >
-                    <X className="w-3.5 h-3.5" />
+
                   </button>
                 </div>
               )}

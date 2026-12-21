@@ -1,6 +1,6 @@
 "use client";
 
-export interface AddressFormValues {
+interface AddressFormValues {
   nama: string;
   noHp: string;
   alamatLengkap: string;

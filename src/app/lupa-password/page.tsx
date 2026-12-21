@@ -95,20 +95,24 @@ export default function LupaPasswordPage() {
     e: React.KeyboardEvent<HTMLInputElement>
   ) => {
     if (e.key === "Backspace") {
-      if (otpDigits[index]) {
-        const nextDigits = [...otpDigits];
-        nextDigits[index] = "";
-        setOtpDigits(nextDigits);
-      } else if (index > 0) {
-        const nextDigits = [...otpDigits];
-        nextDigits[index - 1] = "";
-        setOtpDigits(nextDigits);
-        otpInputRefs.current[index - 1]?.focus();
+      const targetIndex = otpDigits[index] ? index : index - 1;
+      if (targetIndex < 0) return;
+      const nextDigits = [...otpDigits];
+      nextDigits[targetIndex] = "";
+      setOtpDigits(nextDigits);
+      if (targetIndex !== index) {
+        otpInputRefs.current[targetIndex]?.focus();
       }
-    } else if (e.key === "ArrowLeft" && index > 0) {
+      return;
+    }
+
+    if (e.key === "ArrowLeft" && index > 0) {
       e.preventDefault();
       otpInputRefs.current[index - 1]?.focus();
-    } else if (e.key === "ArrowRight" && index < 5) {
+      return;
+    }
+
+    if (e.key === "ArrowRight" && index < 5) {
       e.preventDefault();
       otpInputRefs.current[index + 1]?.focus();
     }

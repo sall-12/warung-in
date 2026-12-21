@@ -16,6 +16,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { createId } from "@/lib/id";
 import AdminSidebar from "@/components/AdminSidebar";
 import {
   getStoredOrders,
@@ -23,7 +24,12 @@ import {
   subscribeOrders,
   initOrdersSync,
 } from "@/lib/orderStore";
-import { NAMA_BULAN, parseIndoDateToISO } from "@/lib/date";
+import { formatRupiah } from "@/lib/format";
+import {
+  formatTanggalIndo,
+  getTodayISO,
+  parseIndoDateToISO,
+} from "@/lib/date";
 
 type TipeTransaksi = "penjualan" | "pengeluaran";
 
@@ -73,13 +79,6 @@ const SARAN_PENGELUARAN = [
 const EXPENSES_STORAGE_KEY = "warungin_expenses_v1";
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-function createExpenseId(): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return crypto.randomUUID();
-  }
-  return `exp-${Math.random().toString(36).slice(2, 11)}`;
-}
 
 const SERVER_EXPENSES_SNAPSHOT: TransaksiItem[] = [];
 let cachedExpensesRaw: string | null = null;
@@ -178,7 +177,7 @@ async function createExpenseRecord(input: {
 
   const cleanTitle = input.nama.trim();
   const newItem: TransaksiItem = {
-    id: createExpenseId(),
+    id: createId("exp"),
     tipe: "pengeluaran",
     judul: `Pengeluaran - ${cleanTitle}`,
     nominal: input.nominal,
@@ -217,13 +216,8 @@ async function removeExpenseRecord(id: string): Promise<boolean> {
   }
 }
 
-function getTodayISO(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(
-    2,
-    "0"
-  )}-${String(now.getDate()).padStart(2, "0")}`;
-}
+const formatRupiahAbs = (angka: number) =>
+  formatRupiah(angka, { space: true, absolute: true });
 
 export default function PencatatanAdminPage() {
   const router = useRouter();
@@ -242,11 +236,10 @@ export default function PencatatanAdminPage() {
 
   const [productCosts, setProductCosts] = useState<ProductCostRow[]>([]);
 
-  const [selectedMonth] = useState(() => new Date().getMonth());
-  const [selectedYear] = useState(() => new Date().getFullYear());
+  // Filter tanggal global (format YYYY-MM-DD). Kosong = semua periode
+  const [filterTanggal, setFilterTanggal] = useState("");
 
   const [filterTipe, setFilterTipe] = useState<"semua" | TipeTransaksi>("semua");
-  const [filterTanggal, setFilterTanggal] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
 
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -326,7 +319,9 @@ export default function PencatatanAdminPage() {
               ? item.hargaModal
               : typeof item.harga_modal === "number"
               ? item.harga_modal
-              : (item.productId ? costById.get(String(item.productId)) : undefined) ??
+              : (item.productId
+                  ? costById.get(String(item.productId))
+                  : undefined) ??
                 costByName.get(item.nama.trim().toLowerCase()) ??
                 0;
 
@@ -355,22 +350,13 @@ export default function PencatatanAdminPage() {
     });
   }, [orders, expensesList, costById, costByName]);
 
-  const formatRupiah = (angka: number) =>
-    "Rp " + Math.abs(angka).toLocaleString("id-ID");
-
-  const formatTanggalIndo = (isoDate: string) => {
-    const [year, month, day] = isoDate.split("-");
-    if (!year || !month || !day) return isoDate;
-    return `${Number(day)} ${NAMA_BULAN[Number(month) - 1]} ${year}`;
-  };
-
-  const transaksiBulanIni = useMemo(() => {
-    const prefix = `${selectedYear}-${String(selectedMonth + 1).padStart(
-      2,
-      "0"
-    )}`;
-    return transaksiList.filter((item) => item.tanggal.startsWith(prefix));
-  }, [transaksiList, selectedMonth, selectedYear]);
+  // Data tersaring untuk 3 kartu ringkasan & daftar transaksi sekaligus
+  const transaksiPeriode = useMemo(() => {
+    if (!filterTanggal) {
+      return transaksiList;
+    }
+    return transaksiList.filter((item) => item.tanggal === filterTanggal);
+  }, [transaksiList, filterTanggal]);
 
   const {
     totalPenjualan,
@@ -385,7 +371,7 @@ export default function PencatatanAdminPage() {
     let labaKotor = 0;
     let orderCount = 0;
 
-    for (const item of transaksiBulanIni) {
+    for (const item of transaksiPeriode) {
       if (item.tipe === "penjualan") {
         penjualan += item.nominal;
         modal += item.modalTerjual ?? 0;
@@ -403,20 +389,23 @@ export default function PencatatanAdminPage() {
       totalKeuntungan: labaKotor - pengeluaran,
       jumlahOrder: orderCount,
     };
-  }, [transaksiBulanIni]);
+  }, [transaksiPeriode]);
 
   const filteredTransaksi = useMemo(() => {
-    return transaksiBulanIni.filter((item) => {
+    return transaksiPeriode.filter((item) => {
       const matchTipe = filterTipe === "semua" || item.tipe === filterTipe;
-      const matchTanggal = !filterTanggal || item.tanggal === filterTanggal;
       const matchSearch =
         !searchQuery.trim() ||
         item.judul.toLowerCase().includes(searchQuery.toLowerCase()) ||
         (item.catatan &&
           item.catatan.toLowerCase().includes(searchQuery.toLowerCase()));
-      return matchTipe && matchTanggal && matchSearch;
+      return matchTipe && matchSearch;
     });
-  }, [transaksiBulanIni, filterTipe, filterTanggal, searchQuery]);
+  }, [transaksiPeriode, filterTipe, searchQuery]);
+
+  const periodeLabel = filterTanggal
+    ? formatTanggalIndo(filterTanggal)
+    : "semua periode";
 
   const handleNominalChange = (value: string) => {
     const digitsOnly = value.replace(/\D/g, "");
@@ -481,7 +470,7 @@ export default function PencatatanAdminPage() {
               </div>
             )}
 
-            {/* Header */}
+            {/* Header + Filter Tanggal Global */}
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
               <div>
                 <h1 className="text-xl sm:text-2xl font-bold text-gray-900">
@@ -491,6 +480,30 @@ export default function PencatatanAdminPage() {
                   Pantau pemasukan penjualan, keuntungan bersih setelah modal,
                   dan pengeluaran operasional warung.
                 </p>
+              </div>
+
+              <div className="flex items-center gap-2 self-start sm:self-center">
+                <div className="inline-flex items-center gap-2 bg-white border border-gray-200 hover:border-yellow-400 rounded-md px-3.5 py-2 text-xs text-gray-700 shadow-2xs transition">
+                  <Calendar className="w-4 h-4 text-amber-500 shrink-0" />
+                  <input
+                    type="date"
+                    aria-label="Filter Tanggal"
+                    value={filterTanggal}
+                    onChange={(e) => setFilterTanggal(e.target.value)}
+                    className="bg-transparent text-xs sm:text-sm font-semibold text-gray-800 focus:outline-none cursor-pointer"
+                  />
+                  {filterTanggal && (
+                    <button
+                      type="button"
+                      onClick={() => setFilterTanggal("")}
+                      aria-label="Reset tanggal"
+                      title="Reset tanggal"
+                      className="text-gray-400 hover:text-red-500 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -526,10 +539,10 @@ export default function PencatatanAdminPage() {
                   Total Penjualan
                 </p>
                 <p className="text-xl sm:text-2xl font-extrabold text-gray-900 mt-1">
-                  {formatRupiah(totalPenjualan)}
+                  {formatRupiahAbs(totalPenjualan)}
                 </p>
                 <p className="text-[11px] text-emerald-600 font-semibold mt-2">
-                  {jumlahOrder} transaksi masuk bulan ini
+                  {jumlahOrder} transaksi • {periodeLabel}
                 </p>
               </div>
 
@@ -556,10 +569,11 @@ export default function PencatatanAdminPage() {
                   }`}
                 >
                   {totalKeuntungan < 0 ? "-" : ""}
-                  {formatRupiah(totalKeuntungan)}
+                  {formatRupiahAbs(totalKeuntungan)}
                 </p>
                 <p className="text-[11px] text-amber-600 font-semibold mt-2">
-                  Modal terjual {formatRupiah(totalModalTerjual)} • Laba bersih
+                  Modal terjual {formatRupiahAbs(totalModalTerjual)} • Laba
+                  bersih
                 </p>
               </div>
 
@@ -585,7 +599,7 @@ export default function PencatatanAdminPage() {
                   Total Pengeluaran
                 </p>
                 <p className="text-xl sm:text-2xl font-extrabold text-gray-900 mt-1">
-                  {formatRupiah(totalPengeluaran)}
+                  {formatRupiahAbs(totalPengeluaran)}
                 </p>
                 <p className="text-[11px] text-gray-400 group-hover:text-red-500 font-medium mt-2 transition">
                   Klik kartu untuk mencatat pengeluaran baru
@@ -593,7 +607,7 @@ export default function PencatatanAdminPage() {
               </div>
             </div>
 
-            {/* Kartu Daftar Transaksi */}
+            {/* Kartu Tabel Daftar Transaksi */}
             <div className="bg-white rounded-2xl border border-gray-200/80 shadow-2xs p-5 sm:p-7">
               <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-5 border-b border-gray-100">
                 <div>
@@ -601,7 +615,8 @@ export default function PencatatanAdminPage() {
                     Transaksi
                   </h2>
                   <p className="text-xs text-gray-500 mt-0.5">
-                    Menampilkan {filteredTransaksi.length} catatan transaksi
+                    Menampilkan {filteredTransaksi.length} catatan transaksi (
+                    {periodeLabel})
                   </p>
                 </div>
 
@@ -652,27 +667,6 @@ export default function PencatatanAdminPage() {
                       className="w-full sm:w-44 bg-gray-50 focus:bg-white border border-gray-200 focus:border-yellow-400 rounded-full py-1.5 pl-9 pr-3 text-xs text-gray-700 focus:outline-none transition"
                     />
                   </div>
-
-                  <div className="inline-flex items-center gap-1.5 bg-white border border-gray-200 hover:border-yellow-400 rounded-full px-3 py-1.5 text-xs text-gray-700 transition">
-                    <Calendar className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                    <input
-                      type="date"
-                      aria-label="Filter Tanggal"
-                      value={filterTanggal}
-                      onChange={(e) => setFilterTanggal(e.target.value)}
-                      className="bg-transparent text-xs font-medium text-gray-700 focus:outline-none cursor-pointer"
-                    />
-                    {filterTanggal && (
-                      <button
-                        type="button"
-                        onClick={() => setFilterTanggal("")}
-                        aria-label="Reset tanggal"
-                        className="text-gray-400 hover:text-red-500 cursor-pointer"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
                 </div>
               </div>
 
@@ -690,97 +684,142 @@ export default function PencatatanAdminPage() {
                   </p>
                 </div>
               ) : (
-                <div className="divide-y divide-gray-100">
-                  {filteredTransaksi.map((item) => {
-                    const isPenjualan = item.tipe === "penjualan";
-                    const labaItem = item.keuntunganKotor ?? 0;
+                <div className="mt-4 overflow-x-auto">
+                  <table className="w-full min-w-[680px] text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-gray-200 bg-gray-50/80 text-[11px] font-bold uppercase tracking-wider text-gray-500">
+                        <th className="py-3 px-4 rounded-tl-xl">Tanggal</th>
+                        <th className="py-3 px-4">Transaksi</th>
+                        <th className="py-3 px-4">Tipe</th>
+                        <th className="py-3 px-4 text-right">Nominal</th>
+                        <th className="py-3 px-4 text-right">Keuntungan</th>
+                        <th className="py-3 px-4 text-center rounded-tr-xl">
+                          Aksi
+                        </th>
+                      </tr>
+                    </thead>
 
-                    return (
-                      <div
-                        key={item.id}
-                        className="py-4 flex items-center justify-between gap-4 hover:bg-gray-50/70 -mx-2 px-2 rounded-xl transition group"
-                      >
-                        <div className="flex items-center gap-3.5 min-w-0">
-                          <div
-                            className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${
-                              isPenjualan
-                                ? "bg-emerald-100 text-emerald-600"
-                                : "bg-red-100 text-red-500"
-                            }`}
+                    <tbody className="divide-y divide-gray-100 text-xs sm:text-sm">
+                      {filteredTransaksi.map((item) => {
+                        const isPenjualan = item.tipe === "penjualan";
+                        const labaItem = item.keuntunganKotor ?? 0;
+
+                        return (
+                          <tr
+                            key={item.id}
+                            className="hover:bg-gray-50/80 transition group"
                           >
-                            {isPenjualan ? (
-                              <ArrowUpRight className="w-5 h-5 stroke-[2.2]" />
-                            ) : (
-                              <ArrowDownLeft className="w-5 h-5 stroke-[2.2]" />
-                            )}
-                          </div>
+                            {/* Tanggal & Waktu */}
+                            <td className="py-3.5 px-4 whitespace-nowrap align-middle">
+                              <p className="font-semibold text-gray-800 text-xs">
+                                {formatTanggalIndo(item.tanggal)}
+                              </p>
+                              <p className="text-[11px] text-gray-400 mt-0.5">
+                                {item.waktu}
+                              </p>
+                            </td>
 
-                          <div className="min-w-0">
-                            <p
-                              className={`text-xs sm:text-sm font-bold truncate ${
-                                isPenjualan ? "text-emerald-600" : "text-red-500"
-                              }`}
-                            >
-                              {item.judul}
-                            </p>
-                            <div className="flex flex-wrap items-center gap-2 mt-0.5 text-[11px] text-gray-400">
-                              <span>
-                                {formatTanggalIndo(item.tanggal)} • {item.waktu}
-                              </span>
-                              {item.catatan && (
-                                <>
-                                  <span>•</span>
-                                  <span className="truncate max-w-[200px] sm:max-w-xs text-gray-500">
-                                    {item.catatan}
-                                  </span>
-                                </>
-                              )}
-                            </div>
-                          </div>
-                        </div>
+                            {/* Judul & Catatan */}
+                            <td className="py-3.5 px-4 align-middle">
+                              <div className="flex items-center gap-3 min-w-0">
+                                <div
+                                  className={`w-8 h-8 rounded-full   flex items-center justify-center shrink-0 ${
+                                    isPenjualan
+                                      ? "bg-emerald-100 text-emerald-600"
+                                      : "bg-red-100 text-red-500"
+                                  }`}
+                                >
+                                  {isPenjualan ? (
+                                    <ArrowUpRight className="w-4 h-4 stroke-[2.2]" />
+                                  ) : (
+                                    <ArrowDownLeft className="w-4 h-4 stroke-[2.2]" />
+                                  )}
+                                </div>
+                                <div className="min-w-0">
+                                  <p
+                                    className={`font-bold text-xs sm:text-sm truncate max-w-[240px] sm:max-w-xs ${
+                                      isPenjualan
+                                        ? "text-gray-900"
+                                        : "text-red-600"
+                                    }`}
+                                  >
+                                    {item.judul}
+                                  </p>
+                                  {item.catatan && (
+                                    <p className="text-[11px] text-gray-400 truncate max-w-[240px] sm:max-w-xs mt-0.5">
+                                      {item.catatan}
+                                    </p>
+                                  )}
+                                </div>
+                              </div>
+                            </td>
 
-                        <div className="flex items-center gap-3 shrink-0">
-                          <div className="text-right">
-                            <span
-                              className={`block text-xs sm:text-sm font-extrabold ${
-                                isPenjualan
-                                  ? "text-emerald-600"
-                                  : "text-red-500"
-                              }`}
-                            >
-                              {isPenjualan ? "+" : "-"}
-                              {formatRupiah(item.nominal)}
-                            </span>
-
-                            {isPenjualan && (
+                            {/* Badge Tipe */}
+                            <td className="py-3.5 px-4 whitespace-nowrap align-middle">
                               <span
-                                className={`block text-[11px] font-semibold mt-0.5 ${
-                                  labaItem < 0
-                                    ? "text-red-500"
-                                    : "text-amber-600"
+                                className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                                  isPenjualan
+                                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                    : "bg-red-50 text-red-600 border-red-200"
                                 }`}
                               >
-                                Untung: {labaItem < 0 ? "-" : "+"}
-                                {formatRupiah(labaItem)}
+                                {isPenjualan ? "Penjualan" : "Pengeluaran"}
                               </span>
-                            )}
-                          </div>
+                            </td>
 
-                          {!isPenjualan && (
-                            <button
-                              type="button"
-                              onClick={() => handleHapusPengeluaran(item.id)}
-                              aria-label="Hapus catatan pengeluaran"
-                              title="Hapus pengeluaran"
-                              className="opacity-70 sm:opacity-0 sm:group-hover:opacity-100 text-gray-400 hover:text-red-500 p-1.5 rounded-lg hover:bg-red-50 transition cursor-pointer"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
+                            {/* Nominal */}
+                            <td className="py-3.5 px-4 text-right whitespace-nowrap align-middle">
+                              <span
+                                className={`font-extrabold text-xs sm:text-sm ${
+                                  isPenjualan
+                                    ? "text-emerald-600"
+                                    : "text-red-500"
+                                }`}
+                              >
+                                {isPenjualan ? "+" : "-"}
+                                {formatRupiahAbs(item.nominal)}
+                              </span>
+                            </td>
+
+                            {/* Keuntungan */}
+                            <td className="py-3.5 px-4 text-right whitespace-nowrap align-middle">
+                              {isPenjualan ? (
+                                <span
+                                  className={`font-semibold text-xs ${
+                                    labaItem < 0
+                                      ? "text-red-500"
+                                      : "text-amber-600"
+                                  }`}
+                                >
+                                  {labaItem < 0 ? "-" : "+"}
+                                  {formatRupiahAbs(labaItem)}
+                                </span>
+                              ) : (
+                                <span className="text-xs text-gray-300">—</span>
+                              )}
+                            </td>
+
+                            {/* Aksi */}
+                            <td className="py-3.5 px-4 text-center whitespace-nowrap align-middle">
+                              {!isPenjualan ? (
+                                <button
+                                  type="button"
+                                  onClick={() => handleHapusPengeluaran(item.id)}
+                                  aria-label="Hapus catatan pengeluaran"
+                                  title="Hapus pengeluaran"
+                                  className="inline-flex items-center justify-center text-gray-400 hover:text-red-500 p-1.5 rounded-lg hover:bg-red-50 transition cursor-pointer"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              ) : (
+                                <span className="text-xs text-gray-300">—</span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
                 </div>
               )}
             </div>
@@ -798,15 +837,6 @@ export default function PencatatanAdminPage() {
             onClick={(e) => e.stopPropagation()}
             className="bg-white rounded-3xl border border-gray-100 border-t-4 border-t-yellow-400 max-w-md w-full p-6 sm:p-7 shadow-2xl relative"
           >
-            <button
-              type="button"
-              onClick={() => setIsModalOpen(false)}
-              aria-label="Tutup popup"
-              className="absolute top-5 right-5 w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-500 hover:text-gray-800 transition cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-
             <div className="mb-5">
               <span className="inline-block px-2.5 py-0.5 rounded-full bg-red-50 text-red-600 text-[11px] font-bold mb-1.5">
                 Pengeluaran Operasional
@@ -815,7 +845,8 @@ export default function PencatatanAdminPage() {
                 Catat Pengeluaran Baru
               </h3>
               <p className="text-xs text-gray-500 mt-0.5">
-                Nominal akan otomatis mengurangi total keuntungan bulan ini.
+                Nominal akan otomatis mengurangi total keuntungan pada periode
+                terkait.
               </p>
             </div>
 
@@ -901,13 +932,13 @@ export default function PencatatanAdminPage() {
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="flex-1 border border-gray-200 hover:bg-gray-50 text-gray-700 font-semibold text-xs sm:text-sm py-2.5 rounded-full transition cursor-pointer"
+                  className="flex-1 border border-gray-200 hover:bg-gray-50 text-gray-700 font-semibold text-xs sm:text-sm py-2.5 rounded-md transition cursor-pointer"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 bg-yellow-400 hover:bg-yellow-500 text-white font-bold text-xs sm:text-sm py-2.5 rounded-full shadow-xs transition cursor-pointer"
+                  className="flex-1 bg-yellow-400 hover:bg-yellow-500 text-white font-bold text-xs sm:text-xs py-2.5 rounded-md shadow-xs transition cursor-pointer"
                 >
                   Simpan Pengeluaran
                 </button>

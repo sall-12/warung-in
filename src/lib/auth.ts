@@ -3,7 +3,7 @@ import { supabase } from "@/lib/supabase";
 
 const INTERNAL_EMAIL_DOMAIN = "@warungin.local";
 
-export interface ResolvedProfileContact {
+interface ResolvedProfileContact {
   nama: string;
   noHp: string;
   email: string;
@@ -55,7 +55,7 @@ export function phoneToFallbackEmail(normalizedPhone: string): string {
   return `${normalizedPhone}${INTERNAL_EMAIL_DOMAIN}`;
 }
 
-export function isInternalFallbackEmail(
+function isInternalFallbackEmail(
   email: string | null | undefined
 ): boolean {
   if (!email) return true;

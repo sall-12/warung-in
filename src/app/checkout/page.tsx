@@ -78,7 +78,7 @@ function AddressModal({
           aria-label="Tutup"
           className="absolute top-4 right-4 text-gray-400 hover:text-gray-700 cursor-pointer"
         >
-          <X className="w-5 h-5" />
+        
         </button>
 
         <h3 className="text-base font-bold text-gray-900 mb-4">{title}</h3>
@@ -390,11 +390,9 @@ export default function CheckoutPage() {
       let buktiUrl: string | undefined = undefined;
 
       if (paymentMethod !== "COD") {
-        if (buktiTransfer) {
-          buktiUrl = await uploadTransferProof(buktiTransfer, nextTrx);
-        } else {
-          buktiUrl = "/qris.png";
-        }
+        buktiUrl = buktiTransfer
+          ? await uploadTransferProof(buktiTransfer, nextTrx)
+          : "/qris.png";
       }
 
       const now = new Date();
@@ -533,7 +531,7 @@ export default function CheckoutPage() {
           <button
             type="button"
             onClick={openAddAddressModal}
-            className="bg-yellow-400 hover:bg-yellow-500 active:scale-[0.99] text-white px-4 py-2 rounded-full text-xs md:text-sm font-bold transition flex items-center gap-1.5 shadow-sm cursor-pointer"
+            className="bg-yellow-400 hover:bg-yellow-500 active:scale-[0.99] text-white px-4 py-2 rounded-lg  text-xs md:text-sm font-bold transition flex items-center gap-1.5 shadow-sm cursor-pointer"
           >
             Tambah Alamat <Plus className="w-4 h-4 stroke-[2.5]" />
           </button>
@@ -1164,14 +1162,7 @@ export default function CheckoutPage() {
             onClick={(e) => e.stopPropagation()}
             className="bg-white rounded-2xl max-w-sm w-full p-5 shadow-xl relative flex flex-col items-center"
           >
-            <button
-              type="button"
-              onClick={() => setIsQrisOpen(false)}
-              aria-label="Tutup tampilan QRIS"
-              className="absolute top-3.5 right-3.5 w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-600 cursor-pointer transition"
-            >
-              <X className="w-4 h-4" />
-            </button>
+          
             <h3 className="text-base font-bold text-gray-900 mb-1">
               QRIS Warung.in
             </h3>

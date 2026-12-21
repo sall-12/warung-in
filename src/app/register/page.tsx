@@ -105,13 +105,14 @@ export default function RegisterPage() {
       });
 
       if (error) {
-        if (error.message.toLowerCase().includes("already registered")) {
-          setErrorMsg(
-            "Nomor HP atau email ini sudah terdaftar. Silakan langsung masuk."
-          );
-        } else {
-          setErrorMsg(error.message || "Gagal mendaftar. Silakan coba lagi.");
-        }
+        const isAlreadyRegistered = error.message
+          .toLowerCase()
+          .includes("already registered");
+        setErrorMsg(
+          isAlreadyRegistered
+            ? "Nomor HP atau email ini sudah terdaftar. Silakan langsung masuk."
+            : error.message || "Gagal mendaftar. Silakan coba lagi."
+        );
         return;
       }
 
@@ -321,7 +322,7 @@ export default function RegisterPage() {
             <div className="pt-2">
               <button
                 type="submit"
-                className="w-full bg-amber-500 hover:bg-yellow-400 active:scale-[0.99] text-white font-bold text-xs sm:text-sm py-3 rounded-full transition shadow-xs cursor-pointer"
+                className="w-full bg-amber-500 hover:bg-yellow-400 active:scale-[0.99] text-white font-bold text-xs sm:text-sm py-3 rounded-md transition shadow-xs cursor-pointer"
               >
                 Daftar
               </button>
