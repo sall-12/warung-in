@@ -73,6 +73,7 @@ export default function Navbar() {
 
   return (
     <header className="w-full bg-white border-b border-gray-100 sticky top-0 z-40">
+      {/* Baris Utama Navbar */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-12 h-16 sm:h-20 flex items-center justify-between gap-2.5 sm:gap-6">
         {/* Logo Kiri */}
         <Link href="/" className="shrink-0 flex items-center">
@@ -86,10 +87,10 @@ export default function Navbar() {
           />
         </Link>
 
-        {/* Search Bar Tengah */}
+        {/* Search Bar Tengah (Khusus Desktop / md ke atas) */}
         <form
           onSubmit={handleSearchSubmit}
-          className="flex-1 max-w-md relative min-w-0"
+          className="hidden md:block flex-1 max-w-md relative min-w-0"
         >
           <input
             type="text"
@@ -159,6 +160,26 @@ export default function Navbar() {
             </>
           )}
         </nav>
+      </div>
+
+      {/* Search Bar Mobile (di bawah baris utama navbar) */}
+      <div className="md:hidden px-4 sm:px-6 pb-3">
+        <form onSubmit={handleSearchSubmit} className="relative w-full">
+          <input
+            type="text"
+            value={searchText}
+            onChange={(e) => setSearchText(e.target.value)}
+            placeholder="Cari produk..."
+            className="w-full bg-gray-100/80 focus:bg-white border border-transparent focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 rounded-full py-2.5 pl-4 pr-10 text-xs sm:text-sm text-gray-800 placeholder:text-gray-400 focus:outline-none transition"
+          />
+          <button
+            type="submit"
+            aria-label="Cari produk"
+            className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-amber-600 transition cursor-pointer"
+          >
+            <Search className="w-4 h-4" />
+          </button>
+        </form>
       </div>
     </header>
   );

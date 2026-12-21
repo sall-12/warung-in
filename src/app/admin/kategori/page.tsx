@@ -721,73 +721,22 @@ export default function AdminKategoriProdukPage() {
             </div>
           )}
 
-          {/* 1. Bar Atas: Dropdown Kategori, Search Bar & Tombol Tambah */}
-          <div className="bg-white rounded-2xl border border-gray-200/80 p-3.5 sm:px-5 sm:py-4 shadow-2xs flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
-            <div className="relative shrink-0">
-              <select
-                aria-label="Filter Kategori"
-                value={selectedCategoryFilter}
-                onChange={(e) => setSelectedCategoryFilter(e.target.value)}
-                className="w-full lg:w-48 appearance-none bg-white border border-gray-300 hover:border-yellow-400 focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 rounded-xl py-2 pl-4 pr-9 text-xs sm:text-sm font-medium text-gray-700 focus:outline-none transition cursor-pointer"
-              >
-                <option value="ALL">Semua Kategori</option>
-                {categories.map((cat) => (
-                  <option key={cat.id} value={cat.id}>
-                    {cat.nama}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown className="w-4 h-4 text-gray-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            </div>
-
-            <div className="relative flex-1 lg:max-w-md">
-              <Search className="w-4 h-4 text-gray-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search..."
-                className="w-full bg-gray-50/70 focus:bg-white border border-gray-300 focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 rounded-xl py-2 pl-10 pr-4 text-xs sm:text-sm text-gray-800 placeholder:text-gray-400 focus:outline-none transition"
-              />
-            </div>
-
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={openAddProductModal}
-                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 bg-yellow-400 hover:bg-yellow-500 active:scale-[0.99] text-white font-bold text-xs sm:text-sm px-3.5 sm:px-5 py-2 rounded-xl whitespace-nowrap transition shadow-2xs cursor-pointer"
-              >
-                <Plus className="w-4 h-4 stroke-[2.5] shrink-0" />
-                <span>Tambah Produk</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={openCategoryModal}
-                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 border border-amber-400 hover:bg-amber-100 active:scale-[0.99] text-amber-500 font-bold text-xs sm:text-sm px-3.5 sm:px-5 py-2 rounded-xl whitespace-nowrap transition shadow-2xs cursor-pointer"
-              >
-                <Plus className="w-4 h-4 stroke-[2.5] shrink-0" />
-                <span>Tambah Kategori</span>
-              </button>
-            </div>
-          </div>
-
-          {/* 2. Ringkasan Kategori dan Tab Stok (3 ke bawah di mobile, 3 sejajar di desktop) */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+         {/* 1. Ringkasan Kategori dan Tab Stok (3 kartu sejajar ke samping di mobile & desktop) */}
+          <div className="grid grid-cols-3 gap-2 sm:gap-4">
             <button
               type="button"
               onClick={openCategoryModal}
-              className="bg-white rounded-2xl border border-gray-200/80 hover:border-yellow-400 p-5 sm:p-6 text-left transition shadow-2xs cursor-pointer group"
+              className="bg-white rounded-2xl border border-gray-200/80 hover:border-yellow-400 p-3 sm:p-6 text-left transition shadow-2xs cursor-pointer group flex flex-col justify-between min-w-0"
             >
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-sm sm:text-base font-bold text-gray-800">
+              <div className="flex items-start justify-between gap-1 mb-1.5 sm:mb-2">
+                <span className="text-[11px] sm:text-base font-bold text-gray-800 leading-tight">
                   Kategori
                 </span>
-                <span className="text-[11px] font-semibold text-amber-600 opacity-0 group-hover:opacity-100 transition">
+                <span className="hidden sm:inline text-[11px] font-semibold text-amber-600 opacity-0 group-hover:opacity-100 transition shrink-0">
                   Kelola →
                 </span>
               </div>
-              <p className="text-2xl sm:text-3xl font-extrabold text-amber-500">
+              <p className="text-xl sm:text-3xl font-extrabold text-amber-500">
                 {isInitialLoading ? "-" : categories.length}
               </p>
             </button>
@@ -795,7 +744,7 @@ export default function AdminKategoriProdukPage() {
             <div
               role="tablist"
               aria-label="Filter stok produk"
-              className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4"
+              className="col-span-2 grid grid-cols-2 gap-2 sm:gap-4"
             >
               <button
                 type="button"
@@ -809,19 +758,19 @@ export default function AdminKategoriProdukPage() {
                 }}
                 onKeyDown={handleStockTabKeyDown}
                 onClick={() => setStockTableFilter("TERSEDIA")}
-                className={`bg-white rounded-2xl border p-5 sm:p-6 text-left transition shadow-2xs cursor-pointer ${
+                className={`bg-white rounded-2xl border p-3 sm:p-6 text-left transition shadow-2xs cursor-pointer flex flex-col justify-between min-w-0 ${
                   stockTableFilter === "TERSEDIA"
                     ? "border-emerald-400 ring-2 ring-emerald-100"
                     : "border-gray-200/80 hover:border-emerald-400"
                 }`}
               >
-                <div className="flex items-center justify-between mb-2">
-                  <p className="text-sm sm:text-base font-bold text-gray-800">
+                <div className="flex items-start justify-between gap-1 mb-1.5 sm:mb-2">
+                  <p className="text-[11px] sm:text-base font-bold text-gray-800 leading-tight">
                     Produk Tersedia
                   </p>
-                  <PackageCheck className="w-4 h-4 text-emerald-500" />
+                  <PackageCheck className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-500 shrink-0 mt-0.5" />
                 </div>
-                <p className="text-2xl sm:text-3xl font-extrabold text-emerald-600">
+                <p className="text-xl sm:text-3xl font-extrabold text-emerald-600">
                   {isInitialLoading ? "-" : availableProducts.length}
                 </p>
               </button>
@@ -838,23 +787,76 @@ export default function AdminKategoriProdukPage() {
                 }}
                 onKeyDown={handleStockTabKeyDown}
                 onClick={() => setStockTableFilter("HABIS")}
-                className={`bg-white rounded-2xl border p-5 sm:p-6 text-left transition shadow-2xs cursor-pointer ${
+                className={`bg-white rounded-2xl border p-3 sm:p-6 text-left transition shadow-2xs cursor-pointer flex flex-col justify-between min-w-0 ${
                   stockTableFilter === "HABIS"
                     ? "border-red-400 ring-2 ring-red-100"
                     : "border-gray-200/80 hover:border-red-400"
                 }`}
               >
-                <div className="flex items-center justify-between mb-2">
-                  <p className="text-sm sm:text-base font-bold text-gray-800">
+                <div className="flex items-start justify-between gap-1 mb-1.5 sm:mb-2">
+                  <p className="text-[11px] sm:text-base font-bold text-gray-800 leading-tight">
                     Stok Habis
                   </p>
-                  <PackageX className="w-4 h-4 text-red-500" />
+                  <PackageX className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-red-500 shrink-0 mt-0.5" />
                 </div>
-                <p className="text-2xl sm:text-3xl font-extrabold text-red-600">
+                <p className="text-xl sm:text-3xl font-extrabold text-red-600">
                   {isInitialLoading ? "-" : outOfStockProducts.length}
                 </p>
               </button>
             </div>
+          </div>
+
+          {/* 2. Toolbar: Khusus Mobile (Semua Kategori + Tambah Kategori sejajar, Search & Tambah Produk full), Desktop normal */}
+          <div className="bg-white rounded-2xl border border-gray-200/80 p-3.5 sm:px-5 sm:py-4 shadow-2xs flex flex-wrap lg:flex-nowrap items-center gap-2 sm:gap-3">
+            {/* 1. Semua Kategori */}
+            <div className="relative flex-1 min-w-0 lg:flex-initial lg:w-48 order-1">
+              <select
+                aria-label="Filter Kategori"
+                value={selectedCategoryFilter}
+                onChange={(e) => setSelectedCategoryFilter(e.target.value)}
+                className="w-full appearance-none bg-gray-50/70 focus:bg-white border border-gray-200 hover:border-yellow-400 focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 rounded-xl py-2 pl-3 pr-7 sm:pl-3.5 sm:pr-9 text-xs sm:text-sm font-medium text-gray-700 focus:outline-none transition cursor-pointer"
+              >
+                <option value="ALL">Semua Kategori</option>
+                {categories.map((cat) => (
+                  <option key={cat.id} value={cat.id}>
+                    {cat.nama}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-gray-400 absolute right-2.5 sm:right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
+
+            {/* 2. Search */}
+            <div className="relative w-full lg:flex-1 lg:max-w-md lg:mr-auto order-3 lg:order-2">
+              <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Cari produk..."
+                className="w-full bg-gray-50/70 focus:bg-white border border-gray-200 focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 rounded-xl py-2 pl-10 pr-4 text-xs sm:text-sm text-gray-800 placeholder:text-gray-400 focus:outline-none transition"
+              />
+            </div>
+
+            {/* 3. Tambah Produk */}
+            <button
+              type="button"
+              onClick={openAddProductModal}
+              className="w-full lg:w-auto inline-flex items-center justify-center gap-1.5 bg-yellow-400 hover:bg-yellow-500 active:scale-[0.99] text-white font-bold text-xs sm:text-sm px-4 py-2 rounded-xl whitespace-nowrap transition shadow-2xs cursor-pointer shrink-0 order-4 lg:order-3"
+            >
+              <Plus className="w-4 h-4 stroke-[2.5] shrink-0" />
+              <span>Tambah Produk</span>
+            </button>
+
+            {/* 4. Tambah Kategori */}
+            <button
+              type="button"
+              onClick={openCategoryModal}
+              className="inline-flex items-center justify-center gap-1 sm:gap-1.5 border border-amber-400 hover:bg-amber-50 active:scale-[0.99] text-amber-600 font-bold text-xs sm:text-sm px-2.5 sm:px-4 py-2 rounded-xl whitespace-nowrap transition shadow-2xs cursor-pointer shrink-0 order-2 lg:order-4"
+            >
+              <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[2.5] shrink-0" />
+              <span>Tambah Kategori</span>
+            </button>
           </div>
 
           {/* Bar Hapus Massal Jika Ada Produk Dicentang */}
@@ -972,7 +974,7 @@ export default function AdminKategoriProdukPage() {
                       </h2>
                     </div>
                     {outOfStockProducts.length > 0 && (
-                      <span className="text-[11px] font-bold text-red-600 bg-red-50 border border-red-200 px-3 py-0.5 rounded-md">
+                      <span className="text-[11px] font-bold text-red-600 bg-red-50 border border-red-200 px-3 py-0.5 rounded-sm">
                         Perlu Restock
                       </span>
                     )}
@@ -1037,7 +1039,7 @@ export default function AdminKategoriProdukPage() {
                 aria-label="Tutup"
                 className="absolute top-4 right-4 text-gray-400 hover:text-gray-700 cursor-pointer"
               >
-                
+                <X className="w-5 h-5" />
               </button>
 
               <h3 className="text-base sm:text-lg font-bold text-gray-900 mb-1">
@@ -1227,6 +1229,7 @@ export default function AdminKategoriProdukPage() {
                 aria-label="Tutup"
                 className="absolute top-4 right-4 text-gray-400 hover:text-gray-700 cursor-pointer"
               >
+                <X className="w-5 h-5" />
               </button>
 
               <h3 className="text-base sm:text-lg font-bold text-gray-900 mb-1">
@@ -1247,7 +1250,7 @@ export default function AdminKategoriProdukPage() {
                     onClick={() => setErrorBanner(null)}
                     className="text-red-400 hover:text-red-700 cursor-pointer"
                   >
-
+                    <X className="w-3.5 h-3.5" />
                   </button>
                 </div>
               )}

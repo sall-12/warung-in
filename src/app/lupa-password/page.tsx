@@ -381,7 +381,7 @@ export default function LupaPasswordPage() {
                 </label>
                 <div className="relative">
                   <Lock className="w-4 h-4 text-gray-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
+                  <input 
                     type={showNewPassword ? "text" : "password"}
                     required
                     minLength={6}
