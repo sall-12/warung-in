@@ -160,7 +160,7 @@ export default function LoginPage() {
                   required
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
-                  placeholder="081234567890 atau email terdaftar"
+                  placeholder="Nomor HP / Email Terdaftar"
                   className="w-full bg-[#f4f7fa] focus:bg-white border border-gray-200 focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 rounded-full py-3 pl-11 pr-4 text-xs sm:text-sm text-gray-800 placeholder:text-gray-400 focus:outline-none transition"
                 />
               </div>
@@ -206,7 +206,7 @@ export default function LoginPage() {
             <div className="pt-2">
               <button
                 type="submit"
-                className="w-full bg-amber-500 hover:bg-yellow-400 active:scale-[0.99] text-white font-bold text-xs sm:text-sm py-3 rounded-md transition shadow-xs cursor-pointer"
+                className="w-full bg-amber-400 hover:bg-yellow-400 active:scale-[0.99] text-white font-bold text-xs sm:text-sm py-3 rounded-md transition shadow-xs cursor-pointer"
               >
                 Masuk
               </button>

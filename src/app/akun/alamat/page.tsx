@@ -276,7 +276,7 @@ export default function AkunAlamatPage() {
                     <button
                       type="button"
                       onClick={() => openEditModal(item)}
-                      className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-700 font-bold text-xs transition cursor-pointer"
+                      className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-sm bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-700 font-bold text-xs transition cursor-pointer"
                     >
                       <Pencil className="w-3.5 h-3.5" />
                       <span>Ubah</span>
@@ -286,7 +286,7 @@ export default function AkunAlamatPage() {
                       type="button"
                       onClick={() => setDeleteTarget(item)}
                       aria-label={`Hapus alamat ${item.nama}`}
-                      className="p-2 rounded-full border border-red-200 bg-red-50 hover:bg-red-500 text-red-500 hover:text-white transition cursor-pointer"
+                      className="p-2 rounded-lg border border-red-200 bg-red-50 hover:bg-red-500 text-red-500 hover:text-white transition cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>

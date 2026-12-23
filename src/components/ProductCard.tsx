@@ -121,15 +121,7 @@ export default function ProductCard({
       </div>
 
       <div className="space-y-1.5 pt-1">
-        {isHabis ? (
-          <span className="inline-block px-2 py-0.5 rounded-full bg-red-50 border border-red-200 text-red-600 text-[10px] sm:text-xs font-bold">
-            Stok Habis
-          </span>
-        ) : (
-          <p className="text-[11px] sm:text-xs text-gray-500">
-            Stok : {stok}
-          </p>
-        )}
+        
 
         {showAddButton && noticeText && (
           <p

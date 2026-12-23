@@ -134,7 +134,7 @@ export default function KeranjangPage() {
             </p>
             <Link
               href="/"
-              className="px-6 py-2.5 rounded-full bg-yellow-400 hover:bg-yellow-500 text-white font-bold text-xs sm:text-sm transition shadow-2xs"
+              className="px-6 py-2.5 rounded-full bg-amber-400 hover:bg-yellow-500 text-white font-bold text-xs sm:text-sm transition shadow-2xs"
             >
               Mulai Belanja
             </Link>

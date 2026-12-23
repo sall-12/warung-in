@@ -587,7 +587,7 @@ export default function CheckoutPage() {
                 <button
                   type="button"
                   onClick={() => openEditAddressModal(selectedAddress)}
-                  className="inline-flex items-center gap-1 text-xs md:text-sm font-bold text-gray-700 hover:text-amber-700 bg-gray-100 hover:bg-yellow-50 border border-gray-200 hover:border-yellow-300 px-3.5 py-1.5 rounded-full transition cursor-pointer"
+                  className="inline-flex items-center gap-1 text-xs md:text-sm font-bold text-gray-700 hover:text-amber-700 bg-gray-100 hover:bg-yellow-50 border border-gray-200 hover:border-yellow-300 px-3.5 py-1.5 rounded-sm transition cursor-pointer"
                 >
                   <Pencil className="w-3.5 h-3.5" />
                   <span>Ubah</span>
@@ -596,7 +596,7 @@ export default function CheckoutPage() {
                 <button
                   type="button"
                   onClick={() => setIsSelectAddressOpen(true)}
-                  className="text-xs md:text-sm font-bold text-amber-600 hover:text-yellow-500 bg-yellow-50 hover:bg-yellow-100/80 border border-yellow-200 px-3.5 py-1.5 rounded-full transition cursor-pointer"
+                  className="text-xs md:text-sm font-bold text-amber-600 hover:text-yellow-500 bg-yellow-50 hover:bg-yellow-100/80 border border-yellow-200 px-3.5 py-1.5 rounded-sm transition cursor-pointer"
                 >
                   Pilih Alamat
                 </button>
@@ -781,7 +781,7 @@ export default function CheckoutPage() {
               <div className="pt-4 border-t border-gray-100">
                 <div className="flex items-center justify-between gap-2 mb-3">
                   <div className="flex items-center gap-2">
-                    <Receipt className="w-4 h-4 text-amber-500 shrink-0" />
+                  
                     <div>
                       <h3 className="text-sm md:text-base font-bold text-gray-800">
                         Upload Bukti Transfer
@@ -795,18 +795,18 @@ export default function CheckoutPage() {
                     </div>
                   </div>
 
-                  <span className="px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-700 text-[10px] md:text-xs font-bold shrink-0">
+                  <span className="px-2.5 py-0.5 rounded-sm bg-amber-40 border border-amber-200 text-amber-700 text-[10px] md:text-xs font-bold shrink-0">
                     {paymentMethod}
                   </span>
                 </div>
 
                 {!buktiTransfer ? (
-                  <label className="flex flex-col items-center justify-center gap-2 p-4 md:p-5 rounded-xl border-2 border-dashed border-amber-300 bg-amber-50/30 hover:bg-amber-50/70 transition cursor-pointer text-center">
+                  <label className="flex flex-col items-center justify-center gap-2 p-4 md:p-5 rounded-xl border-2 border-dashed border-amber-500 hover:bg-amber-50/70 transition cursor-pointer text-center">
                     <div className="w-10 h-10 rounded-full bg-white border border-amber-200 flex items-center justify-center text-amber-500 shadow-2xs">
                       <ImagePlus className="w-5 h-5" />
                     </div>
                     <div>
-                      <p className="text-xs md:text-sm font-bold text-amber-700">
+                      <p className="text-xs md:text-sm font-bold text-amber-800">
                         Pilih Foto Bukti Transfer
                       </p>
                       <p className="text-[11px] text-gray-400 mt-0.5">
@@ -1103,22 +1103,22 @@ export default function CheckoutPage() {
                 Pesananmu sedang kami siapkan.
               </p>
 
-              <div className="w-full rounded-2xl bg-amber-50/50 border border-amber-200/70 p-4 mb-6 text-xs sm:text-sm space-y-2.5">
+              <div className="w-full rounded-2xl bg-amber-40/50 border border-amber-50/70 p-4 mb-6 text-xs sm:text-sm space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-gray-500">Nomor Pesanan</span>
+                  <span className="text-gray-700">Nomor Pesanan</span>
                   <span className="font-bold text-gray-900">{createdTrx}</span>
                 </div>
 
                 <div className="flex items-center justify-between">
-                  <span className="text-gray-500">Metode Pembayaran</span>
+                  <span className="text-gray-700">Metode Pembayaran</span>
                   <span className="font-semibold text-gray-800">
                     {paymentMethod}
                   </span>
                 </div>
 
                 <div className="flex items-center justify-between">
-                  <span className="text-gray-500">Opsi Pengiriman</span>
-                  <span className="px-2.5 py-0.5 rounded-full bg-[#b6ddb9]/45 text-emerald-800 text-xs font-bold">
+                  <span className="text-gray-700">Opsi Pengiriman</span>
+                  <span className="px-2.5 py-0.5 rounded-sm bg-[#b6ddb9]/45 text-emerald-800 text-xs font-bold">
                     {shippingOption}
                   </span>
                 </div>

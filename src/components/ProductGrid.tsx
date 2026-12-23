@@ -49,7 +49,7 @@ export default function ProductGrid({
         >
           <div className="flex items-center gap-2 mb-3">
             <h3 className="text-sm sm:text-base font-bold text-gray-500">
-              Stok Habis
+              Tidak Tersedia
             </h3>
           </div>
 

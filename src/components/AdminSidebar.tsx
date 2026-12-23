@@ -87,7 +87,7 @@ export default function AdminSidebar() {
       <aside className="w-full md:w-64 bg-white border-b md:border-b-0 md:border-r border-gray-200 flex flex-col justify-between shrink-0 md:min-h-screen md:sticky md:top-0 z-30">
         <div>
           {/* Header Logo & Tombol Menu Mobile */}
-          <div className="px-4 sm:px-6 py-3.5 sm:py-5 border-b border-gray-100 flex items-center justify-between gap-2">
+          <div className="px-4 sm:px-6 py-3.5 sm:py-5 border-b border-gray-100 flex items-center justify-center gap-2">
             <div className="flex items-center gap-2">
               <Link
                 href="/admin"
@@ -103,9 +103,7 @@ export default function AdminSidebar() {
                   priority
                 />
               </Link>
-              <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
-                Admin
-              </span>
+
             </div>
 
             {/* Tombol Hamburger Mobile */}

@@ -54,9 +54,12 @@ export default function Navbar() {
   if (
     pathname.startsWith("/admin") ||
     pathname.startsWith("/checkout") ||
+    pathname.startsWith("/keranjang") ||
+    pathname.startsWith("/akun/pesanan") ||
     pathname === "/login" ||
     pathname === "/register" ||
     pathname === "/lupa-password"
+    
   ) {
     return null;
   }

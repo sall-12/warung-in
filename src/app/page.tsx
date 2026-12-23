@@ -87,7 +87,7 @@ export default function Beranda() {
                   key={kat.id}
                   className="flex flex-col items-center gap-2.5 shrink-0 group cursor-pointer"
                 >
-                  <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-white group-hover:bg-yellow-200 flex items-center justify-center relative overflow-hidden transition-all duration-200 group-hover:scale-105 shadow-xs">
+                  <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-white group-hover:bg-amber-200 flex items-center justify-center relative overflow-hidden transition-all duration-200 group-hover:scale-105 shadow-xs">
                     {iconSrc ? (
                       <div className="relative w-14 h-14 sm:w-16 sm:h-16">
                         <Image

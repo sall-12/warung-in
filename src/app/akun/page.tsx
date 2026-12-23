@@ -353,10 +353,10 @@ export default function AkunPage() {
                         setStatusMsg(null);
                         setIsEditing(true);
                       }}
-                      className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-yellow-50 hover:bg-yellow-400 text-yellow-700 hover:text-white border border-yellow-200 hover:border-yellow-400 text-xs sm:text-sm font-bold transition cursor-pointer shadow-2xs"
+                      className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-sm bg-amber-50 hover:bg-amber-400 text-amber-700 hover:text-white border border-amber-200 hover:border-amber-400 text-xs sm:text-sm font-bold transition cursor-pointer shadow-2xs"
                     >
                       <Pencil className="w-3.5 h-3.5" />
-                      Edit Profil
+                     
                     </button>
                   )}
                 </div>

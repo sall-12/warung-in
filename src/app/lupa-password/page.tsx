@@ -366,7 +366,7 @@ export default function LupaPasswordPage() {
               <div className="pt-2">
                 <button
                   type="submit"
-                  className="w-full bg-yellow-400 hover:bg-yellow-500 active:scale-[0.99] text-white font-bold text-xs sm:text-sm py-3 rounded-full transition shadow-xs cursor-pointer"
+                  className="w-full bg-amber-400 hover:bg-amber-500 active:scale-[0.99] text-white font-bold text-xs sm:text-sm py-3 rounded-md transition shadow-xs cursor-pointer"
                 >
                   Kirim Kode OTP
                 </button>
@@ -438,7 +438,7 @@ export default function LupaPasswordPage() {
               <div className="pt-2">
                 <button
                   type="submit"
-                  className="w-full bg-yellow-400 hover:bg-yellow-500 active:scale-[0.99] text-white font-bold text-xs sm:text-sm py-3 rounded-full transition shadow-xs cursor-pointer"
+                  className="w-full bg-amber-400 hover:bg-amber-500 active:scale-[0.99] text-white font-bold text-xs sm:text-sm py-3 rounded-md transition shadow-xs cursor-pointer"
                 >
                   Simpan Kata Sandi
                 </button>
@@ -587,7 +587,7 @@ export default function LupaPasswordPage() {
               <button
                 type="button"
                 onClick={() => router.replace("/login")}
-                className="w-full py-2.5 rounded-full bg-yellow-400 hover:bg-yellow-500 text-white font-bold text-xs sm:text-sm transition cursor-pointer"
+                className="w-full py-2.5 rounded-full bg-amber-400 hover:bg-amber-500 text-white font-bold text-xs sm:text-sm transition cursor-pointer"
               >
                 Masuk Sekarang
               </button>

@@ -637,7 +637,7 @@ export default function AdminKategoriProdukPage() {
             >
               {product.nama}
             </p>
-            <span className="inline-flex items-center gap-1 mt-1 px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200/70 text-amber-700 text-[10px] font-semibold">
+            <span className="inline-flex items-center gap-1 mt-1 px-2.5 py-0.5  bg-amber-50 rounded-sm text-amber-700 text-[10px] font-semibold">
               <Tag className="w-2.5 h-2.5" />
               {getCategoryName(product.category_id)}
             </span>
@@ -661,15 +661,15 @@ export default function AdminKategoriProdukPage() {
         <div className="md:col-span-2 flex justify-between md:justify-center items-center text-xs sm:text-sm pl-8 md:pl-0">
           <span className="md:hidden text-gray-400">Stok:</span>
           {isHabis ? (
-            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-red-100 border border-red-300 text-red-700 text-xs font-extrabold">
-              Habis (0)
+            <span className="inline-flex items-center px-2.5 py-0.5 text-red-700 text-xs font-extrabold">
+               (0)
             </span>
-          ) : product.stok <= 10 ? (
-            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-700 text-xs font-bold">
+          ) : product.stok <= 7 ? (
+            <span className="inline-flex items-center px-2.5 py-0.5 text-amber-700 text-xs font-bold">
               Menipis ({product.stok})
             </span>
           ) : (
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#b6ddb9]/45 text-emerald-800">
+            <span className="px-2.5 py-0.5  text-xs font-bold  text-emerald-800">
               {product.stok}
             </span>
           )}
@@ -679,7 +679,7 @@ export default function AdminKategoriProdukPage() {
           <button
             type="button"
             onClick={() => openEditProductModal(product)}
-            className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-yellow-400 hover:bg-yellow-500 text-white font-bold text-xs transition cursor-pointer shadow-2xs"
+            className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-sm bg-yellow-400 hover:bg-yellow-500 text-white font-bold text-xs transition cursor-pointer shadow-2xs"
           >
             <Pencil className="w-3 h-3" />
             <span>{isHabis ? "Restock" : "Edit"}</span>
@@ -689,7 +689,7 @@ export default function AdminKategoriProdukPage() {
             type="button"
             onClick={() => setDeleteTarget({ type: "single", product })}
             aria-label={`Hapus ${product.nama}`}
-            className="w-8 h-8 rounded-lg border border-red-200 bg-red-50/60 hover:bg-red-500 text-red-500 hover:text-white flex items-center justify-center transition cursor-pointer"
+            className="w-8 h-8 rounded-sm border border-red-200 bg-red-50/60 hover:bg-red-500 text-red-500 hover:text-white flex items-center justify-center transition cursor-pointer"
           >
             <Trash2 className="w-4 h-4" />
           </button>
@@ -842,7 +842,7 @@ export default function AdminKategoriProdukPage() {
             <button
               type="button"
               onClick={openAddProductModal}
-              className="w-full lg:w-auto inline-flex items-center justify-center gap-1.5 bg-yellow-400 hover:bg-yellow-500 active:scale-[0.99] text-white font-bold text-xs sm:text-sm px-4 py-2 rounded-xl whitespace-nowrap transition shadow-2xs cursor-pointer shrink-0 order-4 lg:order-3"
+              className="w-full lg:w-auto inline-flex items-center justify-center gap-1.5 bg-amber-400 hover:bg-yellow-500 active:scale-[0.99] text-white font-bold text-xs sm:text-sm px-4 py-2 rounded-xl whitespace-nowrap transition shadow-2xs cursor-pointer shrink-0 order-4 lg:order-3"
             >
               <Plus className="w-4 h-4 stroke-[2.5] shrink-0" />
               <span>Tambah Produk</span>
@@ -904,20 +904,7 @@ export default function AdminKategoriProdukPage() {
                   aria-labelledby="tab-produk-tersedia"
                   className="space-y-3"
                 >
-                  <div className="flex items-center justify-between px-1">
-                    <div className="flex items-center gap-2">
-                      <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-                      <h2 className="text-sm sm:text-base font-extrabold text-gray-800">
-                        Produk Tersedia ({availableProducts.length})
-                      </h2>
-                    </div>
-                    {selectedCategoryFilter !== "ALL" && (
-                      <span className="text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-3 py-0.5 rounded-full">
-                        {getCategoryName(selectedCategoryFilter)}
-                      </span>
-                    )}
-                  </div>
-
+                  
                   <div className="hidden md:grid grid-cols-12 items-center bg-white rounded-2xl border border-gray-200/80 px-5 py-3.5 text-xs sm:text-sm font-bold text-gray-800 shadow-2xs">
                     <div className="col-span-1 flex items-center">
                       <input
@@ -966,20 +953,7 @@ export default function AdminKategoriProdukPage() {
                   aria-labelledby="tab-stok-habis"
                   className="space-y-3"
                 >
-                  <div className="flex items-center justify-between px-1">
-                    <div className="flex items-center gap-2">
-                      <span className="w-2.5 h-2.5 rounded-full bg-red-500" />
-                      <h2 className="text-sm sm:text-base font-extrabold text-red-700">
-                        Stok Habis ({outOfStockProducts.length})
-                      </h2>
-                    </div>
-                    {outOfStockProducts.length > 0 && (
-                      <span className="text-[11px] font-bold text-red-600 bg-red-50 border border-red-200 px-3 py-0.5 rounded-sm">
-                        Perlu Restock
-                      </span>
-                    )}
-                  </div>
-
+    
                   <div className="hidden md:grid grid-cols-12 items-center bg-red-50/70 rounded-2xl border border-red-200/80 px-5 py-3.5 text-xs sm:text-sm font-bold text-red-900 shadow-2xs">
                     <div className="col-span-1 flex items-center">
                       <input
@@ -1192,13 +1166,13 @@ export default function AdminKategoriProdukPage() {
                   <button
                     type="button"
                     onClick={() => setIsProductModalOpen(false)}
-                    className="flex-1 py-2.5 rounded-full border border-amber-300 text-amber-700 font-semibold hover:bg-amber-50 transition cursor-pointer"
+                    className="flex-1 py-2.5 rounded-lg border border-amber-300 text-amber-700 font-semibold hover:bg-amber-50 transition cursor-pointer"
                   >
                     Batal
                   </button>
                   <button
                     type="submit"
-                    className="flex-1 py-2.5 rounded-full bg-amber-400 hover:bg-amber-500 text-white font-bold transition cursor-pointer flex items-center justify-center gap-1.5"
+                    className="flex-1 py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-white font-bold transition cursor-pointer flex items-center justify-center gap-1.5"
                   >
                     <Check className="w-4 h-4 stroke-[2.5]" />
                     <span>{editingProduct ? "Simpan Perubahan" : "Simpan"}</span>

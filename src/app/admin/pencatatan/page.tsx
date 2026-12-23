@@ -531,7 +531,7 @@ export default function PencatatanAdminPage() {
                 }`}
               >
                 <div className="flex items-center justify-between mb-4">
-                  <div className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-100 text-emerald-600 flex items-center justify-center">
+                  <div className="w-11 h-11 rounded-md bg-emerald-50 border border-emerald-100 text-emerald-600 flex items-center justify-center">
                     <ShoppingCart className="w-5 h-5" />
                   </div>
                 </div>
@@ -556,7 +556,7 @@ export default function PencatatanAdminPage() {
                 className="group bg-white rounded-2xl p-5 sm:p-6 border border-gray-200/80 hover:border-yellow-400 transition cursor-pointer shadow-2xs hover:shadow-md"
               >
                 <div className="flex items-center justify-between mb-4">
-                  <div className="w-11 h-11 rounded-2xl bg-yellow-50 border border-yellow-200 text-amber-600 flex items-center justify-center">
+                  <div className="w-11 h-11 rounded-md bg-yellow-50 border border-yellow-200 text-amber-600 flex items-center justify-center">
                     <Banknote className="w-5 h-5" />
                   </div>
                 </div>
@@ -587,7 +587,7 @@ export default function PencatatanAdminPage() {
                 className="group bg-white rounded-2xl p-5 sm:p-6 border border-gray-200/80 hover:border-red-300 transition cursor-pointer shadow-2xs hover:shadow-md"
               >
                 <div className="flex items-center justify-between mb-4">
-                  <div className="w-11 h-11 rounded-2xl bg-red-50 border border-red-100 text-red-500 flex items-center justify-center">
+                  <div className="w-11 h-11 rounded-md bg-red-50 border border-red-100 text-red-500 flex items-center justify-center">
                     <ArrowUpFromLine className="w-5 h-5" />
                   </div>
                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-red-50 group-hover:bg-red-500 text-red-600 group-hover:text-white text-[11px] font-bold transition">
@@ -757,7 +757,7 @@ export default function PencatatanAdminPage() {
                             {/* Badge Tipe */}
                             <td className="py-3.5 px-4 whitespace-nowrap align-middle">
                               <span
-                                className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                                className={`inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-bold border ${
                                   isPenjualan
                                     ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                                     : "bg-red-50 text-red-600 border-red-200"
@@ -862,7 +862,7 @@ export default function PencatatanAdminPage() {
                   value={namaPengeluaran}
                   onChange={(e) => setNamaPengeluaran(e.target.value)}
                   placeholder="Contoh: Beli Lem, Plastik, Gas..."
-                  className="w-full bg-gray-50 focus:bg-white border border-gray-200 focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-gray-900 focus:outline-none transition"
+                  className="w-full bg-gray-50 focus:bg-white border border-gray-200 focus:border-red-400 focus:ring-2 focus:ring-red-100 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-gray-900 focus:outline-none transition"
                 />
 
                 <div className="flex flex-wrap gap-1.5 mt-2">
@@ -871,7 +871,7 @@ export default function PencatatanAdminPage() {
                       key={saran}
                       type="button"
                       onClick={() => setNamaPengeluaran(saran)}
-                      className="px-2.5 py-1 rounded-full bg-gray-100 hover:bg-yellow-50 hover:text-amber-700 border border-transparent hover:border-yellow-300 text-[11px] font-medium text-gray-600 transition cursor-pointer"
+                      className="px-2.5 py-1 rounded-full bg-gray-100 hover:bg-red-50 hover:text-amber-700 border border-transparent hover:border-red-300 text-[11px] font-medium text-gray-600 transition cursor-pointer"
                     >
                       {saran}
                     </button>
@@ -895,7 +895,7 @@ export default function PencatatanAdminPage() {
                       value={nominalInput}
                       onChange={(e) => handleNominalChange(e.target.value)}
                       placeholder="5.000"
-                      className="w-full bg-gray-50 focus:bg-white border border-gray-200 focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 rounded-xl py-2.5 pl-9 pr-3.5 text-xs sm:text-sm font-bold text-gray-900 focus:outline-none transition"
+                      className="w-full bg-gray-50 focus:bg-white border border-gray-200 focus:border-red-400 focus:ring-2 focus:ring-red-100 rounded-xl py-2.5 pl-9 pr-3.5 text-xs sm:text-sm font-bold text-gray-900 focus:outline-none transition"
                     />
                   </div>
                 </div>
@@ -909,7 +909,7 @@ export default function PencatatanAdminPage() {
                     required
                     value={tanggalInput}
                     onChange={(e) => setTanggalInput(e.target.value)}
-                    className="w-full bg-gray-50 focus:bg-white border border-gray-200 focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 rounded-xl px-3 py-2.5 text-xs sm:text-sm text-gray-800 focus:outline-none transition cursor-pointer"
+                    className="w-full bg-gray-50 focus:bg-white border border-gray-200 focus:border-red-400 focus:ring-2 focus:ring-red-100 rounded-xl px-3 py-2.5 text-xs sm:text-sm text-gray-800 focus:outline-none transition cursor-pointer"
                   />
                 </div>
               </div>
@@ -924,7 +924,7 @@ export default function PencatatanAdminPage() {
                   value={catatanInput}
                   onChange={(e) => setCatatanInput(e.target.value)}
                   placeholder="Keterangan tambahan jika perlu..."
-                  className="w-full bg-gray-50 focus:bg-white border border-gray-200 focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-gray-900 focus:outline-none transition"
+                  className="w-full bg-gray-50 focus:bg-white border border-gray-200 focus:border-red-400 focus:ring-2 focus:ring-red-100 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-gray-900 focus:outline-none transition"
                 />
               </div>
 
@@ -938,7 +938,7 @@ export default function PencatatanAdminPage() {
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 bg-yellow-400 hover:bg-yellow-500 text-white font-bold text-xs sm:text-xs py-2.5 rounded-md shadow-xs transition cursor-pointer"
+                  className="flex-1 bg-red-500 hover:bg-red-400 text-white font-bold text-xs sm:text-xs py-2.5 rounded-md shadow-xs transition cursor-pointer"
                 >
                   Simpan Pengeluaran
                 </button>

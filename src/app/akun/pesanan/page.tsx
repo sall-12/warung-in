@@ -258,7 +258,7 @@ export default function AkunPesananPage() {
               Pesanan Saya
             </h1>
           </div>
-          <span className="px-3 py-1 rounded-full bg-amber-50 border border-amber-200/80 text-amber-700 text-xs font-bold">
+          <span className="px-3 py-1 rounded-sm bg-amber-50 border border-amber-200/80 text-amber-700 text-xs font-bold">
             {orders.length} Transaksi
           </span>
         </div>
