@@ -54,12 +54,11 @@ export default function Navbar() {
   if (
     pathname.startsWith("/admin") ||
     pathname.startsWith("/checkout") ||
-    pathname.startsWith("/keranjang") ||
-    pathname.startsWith("/akun/pesanan") ||
+    pathname === "/keranjang" ||
+    pathname === "/akun/pesanan" ||
     pathname === "/login" ||
     pathname === "/register" ||
     pathname === "/lupa-password"
-    
   ) {
     return null;
   }
@@ -85,7 +84,7 @@ export default function Navbar() {
             alt="Logo Warung.in"
             width={135}
             height={38}
-            className="w-[96px] sm:w-[130px] h-auto object-contain"
+            className="w-24 sm:w-32.5 h-auto object-contain"
             priority
           />
         </Link>
@@ -138,7 +137,7 @@ export default function Navbar() {
                 <div className="relative">
                   <ShoppingCart className="w-4 h-4 sm:w-5 sm:h-5 text-gray-700" />
                   {cartCount > 0 && (
-                    <span className="absolute -top-2 -right-2 min-w-[17px] h-[17px] px-1 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center">
+                    <span className="absolute -top-2 -right-2 min-w-4.25 h-4.25 px-1 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center">
                       {cartCount}
                     </span>
                   )}
@@ -153,6 +152,7 @@ export default function Navbar() {
                 <ClipboardList className="w-4 h-4 sm:w-5 sm:h-5 text-gray-700" />
                 <span className="hidden sm:inline">Pesanan</span>
               </Link>
+
               <Link
                 href={isLoggedIn ? "/akun" : "/login"}
                 className="flex items-center gap-1.5 hover:text-amber-600 transition"

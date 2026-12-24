@@ -121,7 +121,13 @@ export default function ProductCard({
       </div>
 
       <div className="space-y-1.5 pt-1">
-        
+        <p
+          className={`text-[11px] sm:text-xs ${
+            isHabis ? "text-red-500 font-semibold" : "text-gray-500"
+          }`}
+        >
+          Stok : {stok}
+        </p>
 
         {showAddButton && noticeText && (
           <p

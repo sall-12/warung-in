@@ -16,7 +16,6 @@ import {
   MapPin,
   Pencil,
   ImagePlus,
-  Receipt,
   Trash2,
   ShoppingBag,
   AlertCircle,
@@ -70,7 +69,7 @@ function AddressModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-white rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 shadow-xl border-t-4 border-t-yellow-400 relative"
+        className="bg-white rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 shadow-xl border-t-4 border-t-amber-400 relative"
       >
         <button
           type="button"
@@ -96,7 +95,7 @@ function AddressModal({
             </button>
             <button
               type="submit"
-              className="flex-1 bg-yellow-400 hover:bg-yellow-500 text-white font-bold py-2.5 rounded-full transition cursor-pointer"
+              className="flex-1 bg-amber-400 hover:bg-amber-500 text-white font-bold py-2.5 rounded-full transition cursor-pointer"
             >
               {submitLabel}
             </button>
@@ -140,7 +139,7 @@ function BankAccountCard({
           className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold border transition cursor-pointer shrink-0 ${
             isCopied
               ? "bg-green-50 border-green-300 text-green-700"
-              : "bg-yellow-50 hover:bg-yellow-100 border-yellow-300 text-yellow-800"
+              : "bg-yellow-50 hover:bg-yellow-100 border-amber-300 text-amber-800"
           }`}
         >
           {isCopied ? (
@@ -465,7 +464,7 @@ export default function CheckoutPage() {
           <div className="flex flex-col sm:flex-row gap-2.5">
             <Link
               href="/keranjang"
-              className="flex-1 py-2.5 px-4 rounded-full bg-yellow-400 hover:bg-yellow-500 text-white font-bold text-xs sm:text-sm transition"
+              className="flex-1 py-2.5 px-4 rounded-full bg-amber-400 hover:bg-amber-500 text-white font-bold text-xs sm:text-sm transition"
             >
               Ke Keranjang
             </Link>
@@ -522,7 +521,7 @@ export default function CheckoutPage() {
             href="/keranjang"
             className="flex items-center gap-1.5 text-gray-600 hover:text-gray-900 font-medium transition cursor-pointer text-sm md:text-base group"
           >
-            <span className="w-7 h-7 rounded-full bg-white border border-gray-200 group-hover:border-yellow-400 group-hover:bg-yellow-50 flex items-center justify-center shadow-2xs transition">
+            <span className="w-7 h-7 rounded-full bg-white border border-gray-200 group-hover:border-amber-400 group-hover:bg-yellow-50 flex items-center justify-center shadow-2xs transition">
               <ChevronLeft className="w-4 h-4 text-gray-700 group-hover:text-amber-600" />
             </span>
             Kembali
@@ -531,7 +530,7 @@ export default function CheckoutPage() {
           <button
             type="button"
             onClick={openAddAddressModal}
-            className="bg-yellow-400 hover:bg-yellow-500 active:scale-[0.99] text-white px-4 py-2 rounded-lg  text-xs md:text-sm font-bold transition flex items-center gap-1.5 shadow-sm cursor-pointer"
+            className="bg-amber-400 hover:bg-amber-500 active:scale-[0.99] text-white px-4 py-2 rounded-lg  text-xs md:text-sm font-bold transition flex items-center gap-1.5 shadow-sm cursor-pointer"
           >
             Tambah Alamat <Plus className="w-4 h-4 stroke-[2.5]" />
           </button>
@@ -541,7 +540,7 @@ export default function CheckoutPage() {
         <div className="bg-white rounded-lg p-4 md:p-6 shadow-sm flex flex-col sm:flex-row justify-between gap-3 md:gap-4">
           <div>
             <div className="flex items-center gap-1.5 mb-1.5 md:mb-2">
-              <MapPin className="w-4 h-4 text-yellow-500 shrink-0" />
+              <MapPin className="w-4 h-4 text-amber-500 shrink-0" />
               <h2 className="text-sm font-bold text-gray-800">
                 Alamat Pengiriman
               </h2>
@@ -587,7 +586,7 @@ export default function CheckoutPage() {
                 <button
                   type="button"
                   onClick={() => openEditAddressModal(selectedAddress)}
-                  className="inline-flex items-center gap-1 text-xs md:text-sm font-bold text-gray-700 hover:text-amber-700 bg-gray-100 hover:bg-yellow-50 border border-gray-200 hover:border-yellow-300 px-3.5 py-1.5 rounded-sm transition cursor-pointer"
+                  className="inline-flex items-center gap-1 text-xs md:text-sm font-bold text-gray-700 hover:text-amber-700 bg-gray-100 hover:bg-yellow-50 border border-gray-200 hover:border-amber-300 px-3.5 py-1.5 rounded-sm transition cursor-pointer"
                 >
                   <Pencil className="w-3.5 h-3.5" />
                   <span>Ubah</span>
@@ -719,7 +718,7 @@ export default function CheckoutPage() {
                     type="button"
                     onClick={() => setIsQrisOpen(true)}
                     aria-label="Perbesar gambar QRIS"
-                    className="group relative w-44 h-44 md:w-52 md:h-52 bg-white border border-gray-200 hover:border-yellow-400 rounded-lg flex items-center justify-center shadow-sm overflow-hidden mb-1.5 cursor-zoom-in transition"
+                    className="group relative w-44 h-44 md:w-52 md:h-52 bg-white border border-gray-200 hover:border-amber-400 rounded-lg flex items-center justify-center shadow-sm overflow-hidden mb-1.5 cursor-zoom-in transition"
                   >
                     <Image
                       src="/qris.png"
@@ -727,7 +726,7 @@ export default function CheckoutPage() {
                       fill
                       className="object-contain p-2"
                     />
-                    <span className="absolute bottom-2 right-2 bg-black/70 text-white text-[10px] px-2 py-1 rounded-full flex items-center gap-1 opacity-90 group-hover:bg-yellow-500 transition">
+                    <span className="absolute bottom-2 right-2 bg-black/70 text-white text-[10px] px-2 py-1 rounded-full flex items-center gap-1 opacity-90 group-hover:bg-amber-500 transition">
                       <ZoomIn className="w-3 h-3" />
                       Perbesar
                     </span>

@@ -251,7 +251,7 @@ export default function AkunAlamatPage() {
                         </>
                       )}
                       {item.isPrimary && (
-                        <span className="px-2.5 py-0.5 dtext-amber-700 text-[11px] font-bold">
+                        <span className="px-2.5 py-0.5 text-black text-[11px] font-bold rounded-full border border-blue-200 bg-blue-50">
                           Alamat Utama
                         </span>
                       )}

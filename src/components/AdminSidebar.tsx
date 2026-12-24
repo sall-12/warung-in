@@ -84,10 +84,11 @@ export default function AdminSidebar() {
 
   return (
     <>
-      <aside className="w-full md:w-64 bg-white border-b md:border-b-0 md:border-r border-gray-200 flex flex-col justify-between shrink-0 md:min-h-screen md:sticky md:top-0 z-30">
+      {/* Backdrop Gelap Khusus Mobile (klik area luar untuk menutup menu) */}
+      <aside className="w-full md:w-64 bg-white border-b md:border-b-0 md:border-r border-gray-200 flex flex-col justify-between shrink-0 sticky top-0 md:min-h-screen z-40 md:z-30">
         <div>
           {/* Header Logo & Tombol Menu Mobile */}
-          <div className="px-4 sm:px-6 py-3.5 sm:py-5 border-b border-gray-100 flex items-center justify-center gap-2">
+          <div className="px-4 sm:px-6 py-3.5 sm:py-5 border-b border-gray-100 flex items-center justify-between gap-2 bg-white">
             <div className="flex items-center gap-2">
               <Link
                 href="/admin"
@@ -103,7 +104,6 @@ export default function AdminSidebar() {
                   priority
                 />
               </Link>
-
             </div>
 
             {/* Tombol Hamburger Mobile */}
@@ -128,9 +128,9 @@ export default function AdminSidebar() {
             </button>
           </div>
 
-          {/* Dropdown Navigasi Lengkap Khusus Mobile */}
+          {/* Dropdown Navigasi Overlay Khusus Mobile */}
           {isMobileMenuOpen && (
-            <nav className="md:hidden px-4 py-3 bg-white border-b border-gray-100 space-y-1.5">
+            <nav className="md:hidden absolute top-full left-0 right-0 bg-white border-b border-gray-200 shadow-lg px-4 py-3 space-y-1.5 max-h-[calc(100vh-4rem)] overflow-y-auto">
               {MAIN_MENUS.map((item) => (
                 <SidebarLink
                   key={item.href}

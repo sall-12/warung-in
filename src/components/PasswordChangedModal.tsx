@@ -32,7 +32,7 @@ export default function PasswordChangedModal({
 
           <Link
             href={ctaHref}
-            className="w-full bg-yellow-400 hover:bg-yellow-500 text-white font-bold text-xs sm:text-sm py-3 rounded-full transition text-center"
+            className="w-full bg-amber-400 hover:bg-amber-500 text-white font-bold text-xs sm:text-sm py-3 rounded-full transition text-center"
           >
             {ctaLabel}
           </Link>

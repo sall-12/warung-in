@@ -258,7 +258,7 @@ export default function AkunPesananPage() {
               Pesanan Saya
             </h1>
           </div>
-          <span className="px-3 py-1 rounded-sm bg-amber-50 border border-amber-200/80 text-amber-700 text-xs font-bold">
+          <span className="px-3 py-1 rounded-sm bg-amber-50 border border-amber-100/50 text-amber-700 text-xs font-bold">
             {orders.length} Transaksi
           </span>
         </div>
@@ -274,8 +274,8 @@ export default function AkunPesananPage() {
                 onClick={() => setActiveTab(tab.key)}
                 className={`px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap border transition cursor-pointer ${
                   isActive
-                    ? "bg-yellow-400 border-yellow-400 text-white shadow-2xs"
-                    : "bg-white border-gray-200 text-gray-600 hover:border-yellow-300"
+                    ? "bg-amber-400 border-amber-400 text-white shadow-2xs"
+                    : "bg-white border-gray-200 text-gray-600 hover:border-amber-300"
                 }`}
               >
                 {tab.label}
@@ -299,7 +299,7 @@ export default function AkunPesananPage() {
             </p>
             <Link
               href="/"
-              className="px-6 py-2.5 rounded-full bg-yellow-400 hover:bg-yellow-500 text-white font-bold text-xs sm:text-sm transition"
+              className="px-6 py-2.5 rounded-full bg-amber-400 hover:bg-amber-500 text-white font-bold text-xs sm:text-sm transition"
             >
               Belanja Sekarang
             </Link>
@@ -395,16 +395,15 @@ export default function AkunPesananPage() {
 
                 {/* Footer Total & Tombol Aksi */}
                 <div className="pt-3 border-t border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div>
-                    <span className="text-[11px] text-gray-500 block">
-                      Total Pembayaran
-                    </span>
-                    <span className="text-sm sm:text-base font-extrabold text-amber-600">
-                      {formatRupiah(order.subtotal)}
-                    </span>
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-end gap-2">
+                  <div className="flex flex-wrap items-center gap-2 justify-between">
+                    <div>
+                      <span className="text-[11px] text-gray-500 block">
+                        Total Pembayaran
+                      </span>
+                      <span className="text-sm sm:text-base font-extrabold text-amber-600">
+                        {formatRupiah(order.subtotal)}
+                      </span>
+                    </div>
                     {canBuyerCancel(order) && (
                       <button
                         type="button"
@@ -507,7 +506,7 @@ export default function AkunPesananPage() {
                 </div>
               </div>
 
-              <div className="bg-amber-50/50 border border-amber-100 rounded-xl p-3.5 mb-4 space-y-2">
+              <div className="bg-amber-50 border border-amber-200 rounded-md p-3.5 mb-4 space-y-2">
                 {selectedOrder.items.map((item, idx) => (
                   <div
                     key={idx}

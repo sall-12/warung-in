@@ -325,7 +325,7 @@ export default function AkunPage() {
               }`}
             >
               {/* Banner Atas Kuning + Dekorasi */}
-              <div className="h-24 sm:h-28 bg-gradient-to-r from-yellow-400 via-amber-400 to-yellow-500 relative overflow-hidden">
+              <div className="h-24 sm:h-28 bg-linear-to-r from-yellow-400 via-amber-400 to-yellow-500 relative overflow-hidden">
                 <div className="absolute -right-6 -top-6 w-28 h-28 rounded-full bg-white/15 pointer-events-none" />
                 <div className="absolute right-16 bottom-2 w-14 h-14 rounded-full bg-white/15 pointer-events-none" />
                 <div className="absolute right-5 -bottom-8 w-20 h-20 rounded-full border-2 border-white/25 pointer-events-none" />
@@ -337,7 +337,7 @@ export default function AkunPage() {
               <div className="px-6 sm:px-8 pb-6 sm:pb-8">
                 {/* Baris Avatar Huruf Inisial & Tombol Edit */}
                 <div className="flex items-end justify-between -mt-10 sm:-mt-12 mb-5 relative z-10">
-                  <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-gradient-to-br from-yellow-400 to-amber-500 border-4 border-white shadow-md flex items-center justify-center text-white font-extrabold text-2xl sm:text-3xl select-none">
+                  <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-linear-to-br from-yellow-400 to-amber-500 border-4 border-white shadow-md flex items-center justify-center text-white font-extrabold text-2xl sm:text-3xl select-none">
                     {isFetching
                       ? ""
                       : profile.nama
@@ -356,7 +356,6 @@ export default function AkunPage() {
                       className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-sm bg-amber-50 hover:bg-amber-400 text-amber-700 hover:text-white border border-amber-200 hover:border-amber-400 text-xs sm:text-sm font-bold transition cursor-pointer shadow-2xs"
                     >
                       <Pencil className="w-3.5 h-3.5" />
-                     
                     </button>
                   )}
                 </div>

@@ -92,12 +92,12 @@ export default function UbahPasswordPage() {
     <div className="bg-gray-100 min-h-screen py-6 md:py-10 font-sans">
       <main className="max-w-7xl mx-auto px-4 sm:px-6 md:px-12">
         {/* Header Sejajar: Tombol Kembali & Judul */}
-        <div className="relative flex items-center justify-center md:justify-start md:gap-4 mb-5 md:mb-6 min-h-[28px]">
+        <div className="relative flex items-center justify-center md:justify-start md:gap-4 mb-5 md:mb-6 min-h-7">
           <Link
             href="/akun"
             className="absolute left-0 md:static inline-flex items-center gap-2 text-sm font-medium text-gray-700 hover:text-amber-600 transition cursor-pointer group"
           >
-            <span className="w-7 h-7 rounded-full bg-white border border-gray-200 group-hover:border-yellow-400 group-hover:bg-yellow-50 flex items-center justify-center shadow-2xs transition">
+            <span className="w-7 h-7 rounded-full bg-white border border-gray-200 group-hover:border-amber-400 group-hover:bg-amber-50 flex items-center justify-center shadow-2xs transition">
               <ChevronLeft className="w-4 h-4 text-gray-700 group-hover:text-amber-600" />
             </span>
           </Link>
@@ -110,9 +110,9 @@ export default function UbahPasswordPage() {
         </div>
 
         {/* Kartu Utama */}
-        <div className="bg-white rounded-2xl border border-gray-200/80 border-t-4 border-t-yellow-400 shadow-xs overflow-hidden">
+        <div className="bg-white rounded-2xl border border-gray-200/80 border-t-4 border-t-amber-400 shadow-xs overflow-hidden">
           {/* Header Kartu Tanpa Ikon */}
-          <div className="bg-gradient-to-r from-amber-50/70 via-yellow-50/40 to-emerald-50/40 px-5 sm:px-8 py-5 border-b border-amber-100/80">
+          <div className="bg-linear-to-r from-amber-50/70 via-yellow-50/40 to-emerald-50/40 px-5 sm:px-8 py-5 border-b border-amber-100/80">
             <h2 className="text-base md:text-lg font-bold text-gray-900">
               {step === "verify-current"
                 ? "Masukan Kata Sandi Saat Ini"
@@ -133,14 +133,14 @@ export default function UbahPasswordPage() {
                 className="space-y-3"
               >
                 <div className="relative">
-                  <Lock className="w-[18px] h-[18px] shrink-0 text-gray-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Lock className="w-4.5 h-4.5 shrink-0 text-gray-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type={showCurrentPassword ? "text" : "password"}
                     required
                     value={currentPassword}
                     onChange={(e) => setCurrentPassword(e.target.value)}
                     placeholder="Kata Sandi Saat Ini"
-                    className="w-full bg-gray-50/70 focus:bg-white border border-gray-300 focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 rounded-xl py-3.5 pl-11 pr-11 text-xs sm:text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none transition"
+                    className="w-full bg-gray-50/70 focus:bg-white border border-gray-300 focus:border-amber-400 focus:ring-2 focus:ring-amber-100 rounded-xl py-3.5 pl-11 pr-11 text-xs sm:text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none transition"
                   />
                   <button
                     type="button"
@@ -149,9 +149,9 @@ export default function UbahPasswordPage() {
                     className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 cursor-pointer"
                   >
                     {showCurrentPassword ? (
-                      <Eye className="w-[18px] h-[18px] shrink-0" />
+                      <Eye className="w-4.5 h-4.5 shrink-0" />
                     ) : (
-                      <EyeOff className="w-[18px] h-[18px] shrink-0" />
+                      <EyeOff className="w-4.5 h-4.5 shrink-0" />
                     )}
                   </button>
                 </div>
@@ -161,7 +161,7 @@ export default function UbahPasswordPage() {
                   <button
                     type="button"
                     onClick={triggerOtpVerification}
-                    className="text-xs sm:text-sm font-semibold text-amber-600 hover:text-yellow-500 hover:underline transition cursor-pointer"
+                    className="text-xs sm:text-sm font-semibold text-amber-600 hover:text-amber-500 hover:underline transition cursor-pointer"
                   >
                     Lupa Kata Sandi?
                   </button>
@@ -171,7 +171,7 @@ export default function UbahPasswordPage() {
                 <div className="pt-4 flex justify-end">
                   <button
                     type="submit"
-                    className="w-full sm:w-auto bg-yellow-400 hover:bg-yellow-500 active:scale-[0.99] text-white font-bold text-xs sm:text-sm px-9 py-3 rounded-full transition shadow-xs cursor-pointer"
+                    className="w-full sm:w-auto bg-amber-400 hover:bg-amber-500 active:scale-[0.99] text-white font-bold text-xs sm:text-sm px-9 py-3 rounded-full transition shadow-xs cursor-pointer"
                   >
                     Lanjutkan
                   </button>
@@ -189,14 +189,14 @@ export default function UbahPasswordPage() {
                     Kata Sandi Baru
                   </label>
                   <div className="relative">
-                    <Lock className="w-[18px] h-[18px] shrink-0 text-gray-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Lock className="w-4.5 h-4.5 shrink-0 text-gray-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type={showNewPassword ? "text" : "password"}
                       required
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
                       placeholder="Minimal 8 karakter"
-                      className="w-full bg-gray-50/70 focus:bg-white border border-gray-300 focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 rounded-xl py-3.5 pl-11 pr-11 text-xs sm:text-sm text-gray-900 focus:outline-none transition"
+                      className="w-full bg-gray-50/70 focus:bg-white border border-gray-300 focus:border-amber-400 focus:ring-2 focus:ring-yellow-100 rounded-xl py-3.5 pl-11 pr-11 text-xs sm:text-sm text-gray-900 focus:outline-none transition"
                     />
                     <button
                       type="button"
@@ -204,9 +204,9 @@ export default function UbahPasswordPage() {
                       className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 cursor-pointer"
                     >
                       {showNewPassword ? (
-                        <Eye className="w-[18px] h-[18px] shrink-0" />
+                        <Eye className="w-4.5 h-4.5 shrink-0" />
                       ) : (
-                        <EyeOff className="w-[18px] h-[18px] shrink-0" />
+                        <EyeOff className="w-4.5 h-4.5 shrink-0" />
                       )}
                     </button>
                   </div>
@@ -217,7 +217,7 @@ export default function UbahPasswordPage() {
                     Konfirmasi Kata Sandi Baru
                   </label>
                   <div className="relative">
-                    <Lock className="w-[18px] h-[18px] shrink-0 text-gray-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Lock className="w-4.5 h-4.5 shrink-0 text-gray-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type={showConfirmPassword ? "text" : "password"}
                       required
@@ -234,9 +234,9 @@ export default function UbahPasswordPage() {
                       className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 cursor-pointer"
                     >
                       {showConfirmPassword ? (
-                        <Eye className="w-[18px] h-[18px] shrink-0" />
+                        <Eye className="w-4.5 h-4.5 shrink-0" />
                       ) : (
-                        <EyeOff className="w-[18px] h-[18px] shrink-0" />
+                        <EyeOff className="w-4.5 h-4.5 shrink-0" />
                       )}
                     </button>
                   </div>
@@ -257,7 +257,7 @@ export default function UbahPasswordPage() {
                   </Link>
                   <button
                     type="submit"
-                    className="bg-yellow-400 hover:bg-yellow-500 active:scale-[0.99] text-white font-bold text-xs sm:text-sm px-7 py-2.5 rounded-full transition shadow-xs cursor-pointer"
+                    className="bg-amber-400 hover:bg-amber-500 active:scale-[0.99] text-white font-bold text-xs sm:text-sm px-7 py-2.5 rounded-full transition shadow-xs cursor-pointer"
                   >
                     Simpan Kata Sandi
                   </button>

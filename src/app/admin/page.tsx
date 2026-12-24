@@ -257,7 +257,7 @@ export default function AdminPesananPage() {
           <button
             type="button"
             onClick={() => openPaymentModal(order)}
-            className="w-full py-2.5 px-3 rounded-full bg-orange-50 hover:bg-orange-100 border border-orange-200 text-orange-700 font-bold text-xs whitespace-nowrap transition cursor-pointer"
+            className={activeActionClass}
           >
             Menunggu Upload
           </button>
