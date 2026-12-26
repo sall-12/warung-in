@@ -505,7 +505,7 @@ export default function AdminPesananPage() {
                         )}`}
                       >
                         {order.adminStatus === "Gagal"
-                          ? "Ditolak / Gagal"
+                          ? "Gagal"
                           : order.adminStatus}
                       </span>
                     </div>
@@ -522,7 +522,7 @@ export default function AdminPesananPage() {
                       )}
 
                     {order.adminStatus === "Gagal" && order.alasanGagal && (
-                      <div className="mb-3 rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-[11px] text-red-700 flex items-start gap-2">
+                      <div className="mb-3 rounded-md bg-red-50 border border-red-200 px-3 py-2 text-[11px] text-red-700 flex items-start gap-2">
                         <Ban className="w-3.5 h-3.5 text-red-500 shrink-0 mt-0.5" />
                         <span>
                           <strong>Alasan Penolakan:</strong> {order.alasanGagal}
@@ -990,7 +990,7 @@ export default function AdminPesananPage() {
                   )}`}
                 >
                   {detailOrder.adminStatus === "Gagal"
-                    ? "Ditolak / Gagal"
+                    ? "Gagal"
                     : detailOrder.adminStatus}
                 </span>
               </div>

@@ -8,7 +8,6 @@ import {
   Plus,
   Pencil,
   Trash2,
-  X,
   Check,
   ImagePlus,
   ChevronDown,
@@ -65,6 +64,7 @@ export default function AdminKategoriProdukPage() {
     null
   );
   const [selectedImageFile, setSelectedImageFile] = useState<File | null>(null);
+  const [productFormError, setProductFormError] = useState<string | null>(null);
   const [productForm, setProductForm] = useState({
     nama: "",
     category_id: "",
@@ -208,8 +208,14 @@ export default function AdminKategoriProdukPage() {
     );
   };
 
+  const closeProductModal = () => {
+    setIsProductModalOpen(false);
+    setProductFormError(null);
+  };
+
   const openAddProductModal = () => {
     setErrorBanner(null);
+    setProductFormError(null);
     setEditingProduct(null);
     setSelectedImageFile(null);
     setProductForm({
@@ -228,6 +234,7 @@ export default function AdminKategoriProdukPage() {
 
   const openEditProductModal = (product: ProductItem) => {
     setErrorBanner(null);
+    setProductFormError(null);
     setEditingProduct(product);
     setSelectedImageFile(null);
     setProductForm({
@@ -235,7 +242,7 @@ export default function AdminKategoriProdukPage() {
       category_id: product.category_id || categories[0]?.id || "",
       harga: String(product.harga),
       harga_modal: String(product.harga_modal || 0),
-      stok: String(product.stok),
+      stok: product.stok > 0 ? String(product.stok) : "",
       gambar_url: product.gambar_url || "",
     });
     setIsProductModalOpen(true);
@@ -251,13 +258,43 @@ export default function AdminKategoriProdukPage() {
 
   const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
-    const parsedHarga = Number(productForm.harga) || 0;
-    const parsedHargaModal = Number(productForm.harga_modal) || 0;
-    const parsedStok = Number(productForm.stok) || 0;
     const trimmedNama = productForm.nama.trim();
+    const rawStok = productForm.stok.trim();
+    const rawHarga = productForm.harga.trim();
+    const rawHargaModal = productForm.harga_modal.trim();
 
-    if (!trimmedNama) return;
+    const parsedStok = Number(rawStok);
+    const parsedHarga = Number(rawHarga);
+    const parsedHargaModal = rawHargaModal === "" ? 0 : Number(rawHargaModal);
 
+    if (!trimmedNama) {
+      setProductFormError("Nama produk wajib diisi.");
+      return;
+    }
+
+    if (!rawStok || !Number.isInteger(parsedStok) || parsedStok < 1) {
+      setProductFormError("Stok harus berupa angka minimal 1 (tidak boleh 0).");
+      return;
+    }
+
+    if (!rawHarga || !Number.isFinite(parsedHarga) || parsedHarga <= 500) {
+      setProductFormError("Harga jual harus lebih dari Rp 500.");
+      return;
+    }
+
+    if (!Number.isFinite(parsedHargaModal) || parsedHargaModal < 500) {
+      setProductFormError("Harga modal tidak boleh negatif.");
+      return;
+    }
+
+    if (parsedHarga <= parsedHargaModal) {
+      setProductFormError(
+        "Harga jual harus lebih besar dari harga modal (tidak boleh sama atau lebih rendah)."
+      );
+      return;
+    }
+
+    setProductFormError(null);
     setErrorBanner(null);
     setIsProductModalOpen(false);
     setLoadingMsg({
@@ -583,6 +620,11 @@ export default function AdminKategoriProdukPage() {
     }
   };
 
+  const previewHargaJual = Number(productForm.harga) || 0;
+  const previewHargaModal = Number(productForm.harga_modal) || 0;
+  const isPriceInvalid =
+    productForm.harga.trim() !== "" && previewHargaJual <= previewHargaModal;
+
   const renderProductRow = (product: ProductItem) => {
     const isChecked = selectedProductIds.includes(product.id);
     const isHabis = product.stok <= 0;
@@ -637,7 +679,7 @@ export default function AdminKategoriProdukPage() {
             >
               {product.nama}
             </p>
-            <span className="inline-flex items-center gap-1 mt-1 px-2.5 py-0.5  bg-amber-50 rounded-sm text-amber-700 text-[10px] font-semibold">
+            <span className="inline-flex items-center gap-1 mt-1 px-2.5 py-0.5 bg-amber-50 rounded-sm text-amber-700 text-[10px] font-semibold">
               <Tag className="w-2.5 h-2.5" />
               {getCategoryName(product.category_id)}
             </span>
@@ -662,14 +704,14 @@ export default function AdminKategoriProdukPage() {
           <span className="md:hidden text-gray-400">Stok:</span>
           {isHabis ? (
             <span className="inline-flex items-center px-2.5 py-0.5 text-red-700 text-xs font-extrabold">
-               (0)
+              (0)
             </span>
           ) : product.stok <= 7 ? (
             <span className="inline-flex items-center px-2.5 py-0.5 text-amber-700 text-xs font-bold">
               Menipis ({product.stok})
             </span>
           ) : (
-            <span className="px-2.5 py-0.5  text-xs font-bold  text-emerald-800">
+            <span className="px-2.5 py-0.5 text-xs font-bold text-emerald-800">
               {product.stok}
             </span>
           )}
@@ -679,7 +721,11 @@ export default function AdminKategoriProdukPage() {
           <button
             type="button"
             onClick={() => openEditProductModal(product)}
-            className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-sm bg-yellow-400 hover:bg-yellow-500 text-white font-bold text-xs transition cursor-pointer shadow-2xs"
+            className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-sm text-white font-bold text-xs transition cursor-pointer shadow-2xs ${
+              isHabis
+                ? "bg-red-500 hover:bg-red-600"
+                : "bg-yellow-400 hover:bg-yellow-500"
+            }`}
           >
             <Pencil className="w-3 h-3" />
             <span>{isHabis ? "Restock" : "Edit"}</span>
@@ -715,13 +761,11 @@ export default function AdminKategoriProdukPage() {
                 type="button"
                 onClick={() => setErrorBanner(null)}
                 className="text-red-400 hover:text-red-700 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              ></button>
             </div>
           )}
 
-         {/* 1. Ringkasan Kategori dan Tab Stok (3 kartu sejajar ke samping di mobile & desktop) */}
+          {/* 1. Ringkasan Kategori dan Tab Stok (3 kartu sejajar ke samping di mobile & desktop) */}
           <div className="grid grid-cols-3 gap-2 sm:gap-4">
             <button
               type="button"
@@ -904,7 +948,6 @@ export default function AdminKategoriProdukPage() {
                   aria-labelledby="tab-produk-tersedia"
                   className="space-y-3"
                 >
-                  
                   <div className="hidden md:grid grid-cols-12 items-center bg-white rounded-2xl border border-gray-200/80 px-5 py-3.5 text-xs sm:text-sm font-bold text-gray-800 shadow-2xs">
                     <div className="col-span-1 flex items-center">
                       <input
@@ -953,7 +996,6 @@ export default function AdminKategoriProdukPage() {
                   aria-labelledby="tab-stok-habis"
                   className="space-y-3"
                 >
-    
                   <div className="hidden md:grid grid-cols-12 items-center bg-red-50/70 rounded-2xl border border-red-200/80 px-5 py-3.5 text-xs sm:text-sm font-bold text-red-900 shadow-2xs">
                     <div className="col-span-1 flex items-center">
                       <input
@@ -997,27 +1039,29 @@ export default function AdminKategoriProdukPage() {
       {/* POP-UP 1: Tambah / Edit Produk */}
       {isProductModalOpen && (
         <div
-          onClick={() => setIsProductModalOpen(false)}
+          onClick={closeProductModal}
           className="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
             className="bg-white rounded-3xl max-w-md w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-gray-100 relative"
           >
-            <div className="h-1.5 bg-gradient-to-r from-yellow-400 via-amber-400 to-emerald-400" />
+            <div className="h-1.5 bg-linear-to-r from-yellow-400 via-amber-400 to-emerald-400" />
 
             <div className="p-5 sm:p-7">
               <button
                 type="button"
-                onClick={() => setIsProductModalOpen(false)}
+                onClick={closeProductModal}
                 aria-label="Tutup"
                 className="absolute top-4 right-4 text-gray-400 hover:text-gray-700 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              ></button>
 
               <h3 className="text-base sm:text-lg font-bold text-gray-900 mb-1">
-                {editingProduct ? "Edit Produk" : "Tambah Produk Baru"}
+                {editingProduct
+                  ? editingProduct.stok <= 0
+                    ? "Restock Produk"
+                    : "Edit Produk"
+                  : "Tambah Produk Baru"}
               </h3>
               <p className="text-xs text-gray-500 mb-5">
                 Lengkapi detail produk untuk ditampilkan di katalog Warung.in
@@ -1072,9 +1116,10 @@ export default function AdminKategoriProdukPage() {
                     type="text"
                     required
                     value={productForm.nama}
-                    onChange={(e) =>
-                      setProductForm({ ...productForm, nama: e.target.value })
-                    }
+                    onChange={(e) => {
+                      setProductForm({ ...productForm, nama: e.target.value });
+                      if (productFormError) setProductFormError(null);
+                    }}
                     placeholder="Contoh: Indomie Goreng"
                     className="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 text-gray-900 focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 transition"
                   />
@@ -1110,13 +1155,18 @@ export default function AdminKategoriProdukPage() {
                     </label>
                     <input
                       type="number"
-                      min={0}
+                      min={1}
+                      step={1}
                       required
                       value={productForm.stok}
-                      onChange={(e) =>
-                        setProductForm({ ...productForm, stok: e.target.value })
-                      }
-                      placeholder="100"
+                      onChange={(e) => {
+                        setProductForm({
+                          ...productForm,
+                          stok: e.target.value,
+                        });
+                        if (productFormError) setProductFormError(null);
+                      }}
+                      placeholder="Minimal 1"
                       className="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 text-gray-900 focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 transition"
                     />
                   </div>
@@ -1128,15 +1178,17 @@ export default function AdminKategoriProdukPage() {
                       Harga Modal (Rp)
                     </label>
                     <input
-                      type="number"
-                      min={0}
+                      type="text"
+                      inputMode="numeric"
                       value={productForm.harga_modal}
-                      onChange={(e) =>
+                      onChange={(e) => {
+                        const digitsOnly = e.target.value.replace(/\D/g, "");
                         setProductForm({
                           ...productForm,
-                          harga_modal: e.target.value,
-                        })
-                      }
+                          harga_modal: digitsOnly,
+                        });
+                        if (productFormError) setProductFormError(null);
+                      }}
                       placeholder="2800"
                       className="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 text-gray-900 focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 transition"
                     />
@@ -1146,26 +1198,46 @@ export default function AdminKategoriProdukPage() {
                       Harga Jual (Rp)
                     </label>
                     <input
-                      type="number"
-                      min={0}
+                      type="text"
+                      inputMode="numeric"
                       required
                       value={productForm.harga}
-                      onChange={(e) =>
+                      onChange={(e) => {
+                        const digitsOnly = e.target.value.replace(/\D/g, "");
                         setProductForm({
                           ...productForm,
-                          harga: e.target.value,
-                        })
-                      }
+                          harga: digitsOnly,
+                        });
+                        if (productFormError) setProductFormError(null);
+                      }}
                       placeholder="3500"
-                      className="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 text-gray-900 focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 transition"
+                      className={`w-full border rounded-xl px-3.5 py-2.5 text-gray-900 focus:outline-none focus:ring-2 transition ${
+                        isPriceInvalid
+                          ? "border-red-400 focus:border-red-500 focus:ring-red-100"
+                          : "border-gray-300 focus:border-yellow-400 focus:ring-yellow-100"
+                      }`}
                     />
                   </div>
                 </div>
 
+                {productForm.harga.trim() !== "" && !isPriceInvalid && (
+                  <p className="text-[11px] font-semibold text-emerald-700">
+                    Estimasi untung:{" "}
+                    {formatRupiah(previewHargaJual - previewHargaModal)} / pcs
+                  </p>
+                )}
+
+                {productFormError && (
+                  <div className="bg-red-50 border border-red-200 text-red-700 rounded-xl px-3.5 py-2.5 text-xs flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
+                    <span>{productFormError}</span>
+                  </div>
+                )}
+
                 <div className="flex gap-3 pt-3">
                   <button
                     type="button"
-                    onClick={() => setIsProductModalOpen(false)}
+                    onClick={closeProductModal}
                     className="flex-1 py-2.5 rounded-lg border border-amber-300 text-amber-700 font-semibold hover:bg-amber-50 transition cursor-pointer"
                   >
                     Batal
@@ -1194,7 +1266,7 @@ export default function AdminKategoriProdukPage() {
             onClick={(e) => e.stopPropagation()}
             className="bg-white rounded-3xl max-w-md w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-gray-100 relative"
           >
-            <div className="h-1.5 bg-gradient-to-r from-yellow-400 via-amber-400 to-emerald-400" />
+            <div className="h-1.5 bg-linear-to-r from-yellow-400 via-amber-400 to-emerald-400" />
 
             <div className="p-5 sm:p-7">
               <button
@@ -1202,9 +1274,7 @@ export default function AdminKategoriProdukPage() {
                 onClick={closeCategoryModal}
                 aria-label="Tutup"
                 className="absolute top-4 right-4 text-gray-400 hover:text-gray-700 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              ></button>
 
               <h3 className="text-base sm:text-lg font-bold text-gray-900 mb-1">
                 Tambah Kategori
@@ -1223,9 +1293,7 @@ export default function AdminKategoriProdukPage() {
                     type="button"
                     onClick={() => setErrorBanner(null)}
                     className="text-red-400 hover:text-red-700 cursor-pointer"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
+                  ></button>
                 </div>
               )}
 
@@ -1373,9 +1441,7 @@ export default function AdminKategoriProdukPage() {
                                   aria-label="Batal edit nama"
                                   title="Batal"
                                   className="p-1.5 rounded-lg text-gray-500 hover:bg-gray-200/80 transition cursor-pointer disabled:opacity-50"
-                                >
-                                  <X className="w-3.5 h-3.5" />
-                                </button>
+                                ></button>
                               </>
                             ) : (
                               <>

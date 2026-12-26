@@ -17,6 +17,7 @@ import {
   Receipt,
   Download,
   Eye,
+  Pencil,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { createId } from "@/lib/id";
@@ -625,6 +626,10 @@ export default function PencatatanAdminPage() {
     );
   };
 
+  const handleEditPengeluaran = async (id: string) => {
+    
+  }
+
   return (
     <div className="min-h-screen md:h-screen md:overflow-hidden bg-gray-100 flex flex-col md:flex-row font-sans">
       <AdminSidebar />
@@ -712,9 +717,7 @@ export default function PencatatanAdminPage() {
                 <p className="text-[11px] sm:text-xl lg:text-2xl font-extrabold text-gray-900 leading-tight wrap-break-word mt-0.5 sm:mt-1">
                   {formatRupiahAbs(totalPenjualan)}
                 </p>
-                <p className="text-[9px] sm:text-[11px] text-emerald-600 font-semibold leading-snug wrap-break-word mt-auto pt-1.5 sm:pt-2">
-                  {jumlahOrder} transaksi • {periodeLabel}
-                </p>
+                
               </div>
 
               {/* Kartu 2: Total Keuntungan */}
@@ -743,10 +746,7 @@ export default function PencatatanAdminPage() {
                   {totalKeuntungan < 0 ? "-" : ""}
                   {formatRupiahAbs(totalKeuntungan)}
                 </p>
-                <p className="text-[9px] sm:text-[11px] text-amber-600 font-semibold leading-snug wrap-break-word mt-auto pt-1.5 sm:pt-2">
-                  Modal terjual {formatRupiahAbs(totalModalTerjual)} • Laba
-                  bersih
-                </p>
+                
               </div>
 
               {/* Kartu 3: Total Pengeluaran */}
@@ -774,9 +774,7 @@ export default function PencatatanAdminPage() {
                 <p className="text-[11px] sm:text-xl lg:text-2xl font-extrabold text-gray-900 leading-tight wrap-break-word mt-0.5 sm:mt-1">
                   {formatRupiahAbs(totalPengeluaran)}
                 </p>
-                <p className="text-[9px] sm:text-[11px] text-gray-400 group-hover:text-red-500 font-medium leading-snug wrap-break-word mt-auto pt-1.5 sm:pt-2 transition">
-                  Klik kartu untuk mencatat pengeluaran baru
-                </p>
+                
               </div>
             </div>
 
@@ -836,7 +834,7 @@ export default function PencatatanAdminPage() {
                       type="text"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Cari pesanan / produk..."
+                      placeholder="Cari Transaksi"
                       className="w-full sm:w-52 bg-gray-50 focus:bg-white border border-gray-200 focus:border-yellow-400 rounded-full py-2 sm:py-1.5 pl-9 pr-3 text-xs text-gray-700 focus:outline-none transition"
                     />
                   </div>
@@ -1037,10 +1035,9 @@ export default function PencatatanAdminPage() {
                                 <button
                                   type="button"
                                   onClick={() => setDetailTransaksi(item)}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-gray-200 bg-white hover:border-amber-400 hover:bg-amber-50 hover:text-amber-700 text-gray-600 text-[11px] font-semibold transition cursor-pointer"
+                                  className=""
                                 >
-                                  <Eye className="w-3.5 h-3.5" />
-                                  <span>Detail</span>
+                                  
                                 </button>
                               ) : (
                                 <button
@@ -1050,11 +1047,23 @@ export default function PencatatanAdminPage() {
                                   }
                                   aria-label="Hapus catatan pengeluaran"
                                   title="Hapus pengeluaran"
-                                  className="inline-flex items-center justify-center text-gray-400 hover:text-red-500 p-1.5 rounded-lg hover:bg-red-50 transition cursor-pointer"
+                                  className="inline-flex items-center justify-center text-red-400 hover:text-red-500 p-1.5 rounded-lg hover:bg-red-50 transition cursor-pointer gap-2.5"
                                 >
                                   <Trash2 className="w-4 h-4" />
                                 </button>
                               )}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleEditPengeluaran(item.id)
+                                }
+                                aria-label="Edit pengeluaran"
+                                title="Edit pengeluaran"
+                                className= "inline-flex items-center justify-center text-red-400 hover:text-red-500 p-1.5 rounded-lg hover:bg-red-50 transition cursor-pointer gap-2.5"
+                                >
+                                
+                                <Pencil className="w-4 h-4"/>
+                              </button>
                             </td>
                           </tr>
                         );
@@ -1111,7 +1120,7 @@ export default function PencatatanAdminPage() {
             </div>
 
             {/* Ringkasan Info Pembeli & Pengiriman */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 bg-gray-50 rounded-2xl p-3.5 mb-5 border border-gray-100 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 bg-gray-50 rounded-md p-3.5 mb-5 border border-gray-100 text-xs">
               <div>
                 <p className="text-gray-400 text-[11px]">Pembeli</p>
                 <p className="font-bold text-gray-900 mt-0.5">
@@ -1140,7 +1149,7 @@ export default function PencatatanAdminPage() {
 
               {detailTransaksi.detailItems &&
               detailTransaksi.detailItems.length > 0 ? (
-                <div className="border border-gray-200/80 rounded-2xl overflow-hidden">
+                <div className="border border-gray-200/80 rounded-md overflow-hidden">
                   <div className="overflow-x-auto">
                     <table className="w-full min-w-120 text-left border-collapse text-xs">
                       <thead>
@@ -1205,7 +1214,7 @@ export default function PencatatanAdminPage() {
             </div>
 
             {/* Ringkasan Hitungan Pemasukan Pesanan */}
-            <div className="bg-amber-50/60 border border-amber-200/70 rounded-2xl p-4 space-y-2 text-xs sm:text-sm">
+            <div className="bg-amber-50/60 border border-amber-200/70 rounded-md p-4 space-y-2 text-xs sm:text-sm">
               <div className="flex items-center justify-between text-gray-600">
                 <span>Total Modal Terjual</span>
                 <span className="font-semibold text-gray-800">
