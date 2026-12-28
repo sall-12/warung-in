@@ -222,11 +222,11 @@ export default function AkunAlamatPage() {
             </button>
           </div>
         ) : (
-          <div className="space-y-3.5">
+          <div className="space-y-2">
             {addresses.map((item) => (
               <div
                 key={item.id}
-                className={`bg-white rounded-2xl border p-4 sm:p-5 shadow-2xs transition ${
+                className={`bg-white rounded-sm border p-4 sm:p-5 shadow-2xs transition ${
                   item.isPrimary
                     ? "border-yellow-400 ring-1 ring-yellow-200/60"
                     : "border-gray-200/80"

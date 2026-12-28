@@ -395,7 +395,26 @@ export default function AkunPesananPage() {
 
                 {/* Footer Total & Tombol Aksi */}
                 <div className="pt-3 border-t border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  {canBuyerCancel(order) && (
+                    <button
+                      type="button"
+                      onClick={() => openCancelModal(order)}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md border border-red-200 bg-red-50 hover:bg-red-100 text-red-600 font-bold text-xs whitespace-nowrap transition cursor-pointer"
+                    >
+                      <XCircle className="w-3.5 h-3.5" />
+                      <span>Batalkan Pesanan</span>
+                    </button>
+                  )}
+
                   <div className="flex flex-wrap items-center gap-2 justify-between">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedOrder(order)}
+                      className="px-4 py-2 rounded-md border border-gray-300 hover:border-gray-400 hover:bg-gray-50 text-gray-700 font-semibold text-xs whitespace-nowrap transition cursor-pointer"
+                    >
+                      Detail Pesanan
+                    </button>
+
                     <div>
                       <span className="text-[11px] text-gray-500 block">
                         Total Pembayaran
@@ -404,24 +423,6 @@ export default function AkunPesananPage() {
                         {formatRupiah(order.subtotal)}
                       </span>
                     </div>
-                    {canBuyerCancel(order) && (
-                      <button
-                        type="button"
-                        onClick={() => openCancelModal(order)}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md border border-red-200 bg-red-50 hover:bg-red-100 text-red-600 font-bold text-xs whitespace-nowrap transition cursor-pointer"
-                      >
-                        <XCircle className="w-3.5 h-3.5" />
-                        <span>Batalkan Pesanan</span>
-                      </button>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={() => setSelectedOrder(order)}
-                      className="px-4 py-2 rounded-md border border-gray-300 hover:border-gray-400 hover:bg-gray-50 text-gray-700 font-semibold text-xs whitespace-nowrap transition cursor-pointer"
-                    >
-                      Detail Pesanan
-                    </button>
 
                     {order.adminStatus === "Sedang Diantar" && (
                       <button

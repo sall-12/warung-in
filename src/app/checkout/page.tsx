@@ -822,13 +822,6 @@ export default function CheckoutPage() {
                     <p className="text-xs md:text-sm font-bold text-gray-800">
                       Transfer ke Rekening Berikut:
                     </p>
-                    <button
-                      type="button"
-                      onClick={openPaymentModal}
-                      className="text-[11px] font-bold text-amber-600 hover:underline cursor-pointer"
-                    >
-                      Ganti Bank
-                    </button>
                   </div>
 
                   <BankAccountCard

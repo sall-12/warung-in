@@ -1241,7 +1241,7 @@ export default function PencatatanAdminPage() {
                                       onClick={() => handleEditPengeluaran(item)}
                                       aria-label="Edit pengeluaran"
                                       title="Edit pengeluaran"
-                                      className="inline-flex items-center justify-center text-amber-500 hover:text-amber-600 p-1.5 rounded-lg hover:bg-amber-50 transition cursor-pointer"
+                                      className="inline-flex items-center justify-center text-red-500 hover:text-red-600 p-1.5 rounded-lg hover:bg-amber-50 transition cursor-pointer"
                                     >
                                       <Pencil className="w-4 h-4" />
                                     </button>
@@ -1490,7 +1490,7 @@ export default function PencatatanAdminPage() {
                   value={namaPengeluaran}
                   onChange={(e) => setNamaPengeluaran(e.target.value)}
                   placeholder="Contoh: Beli Lem, Plastik, Gas..."
-                  className="w-full bg-gray-50 focus:bg-white border border-gray-200 focus:border-red-400 focus:ring-2 focus:ring-yellow-100 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-gray-900 focus:outline-none transition"
+                  className="w-full bg-gray-50 focus:bg-white border border-gray-200 focus:border-red-400 focus:ring-2 focus:ring-red-100 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-gray-900 focus:outline-none transition"
                 />
 
                 <div className="flex flex-wrap gap-1.5 mt-2">
@@ -1523,7 +1523,7 @@ export default function PencatatanAdminPage() {
                       value={nominalInput}
                       onChange={(e) => handleNominalChange(e.target.value)}
                       placeholder="5.000"
-                      className="w-full bg-gray-50 focus:bg-white border border-gray-200 focus:border-red-400 focus:ring-2 focus:ring-yellow-100 rounded-xl py-2.5 pl-9 pr-3.5 text-xs sm:text-sm font-bold text-gray-900 focus:outline-none transition"
+                      className="w-full bg-gray-50 focus:bg-white border border-gray-200 focus:border-red-400 focus:ring-2 focus:ring-red-100 rounded-xl py-2.5 pl-9 pr-3.5 text-xs sm:text-sm font-bold text-gray-900 focus:outline-none transition"
                     />
                   </div>
                 </div>
@@ -1537,7 +1537,7 @@ export default function PencatatanAdminPage() {
                     required
                     value={tanggalInput}
                     onChange={(e) => setTanggalInput(e.target.value)}
-                    className="w-full bg-gray-50 focus:bg-white border border-gray-200 focus:border-red-400 focus:ring-2 focus:ring-yellow-100 rounded-xl px-3 py-2.5 text-xs sm:text-sm text-gray-800 focus:outline-none transition cursor-pointer"
+                    className="w-full bg-gray-50 focus:bg-white border border-gray-200 focus:border-red-400 focus:ring-2 focus:ring-red-100 rounded-xl px-3 py-2.5 text-xs sm:text-sm text-gray-800 focus:outline-none transition cursor-pointer"
                   />
                 </div>
               </div>

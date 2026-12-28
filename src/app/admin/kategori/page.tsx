@@ -10,6 +10,7 @@ import {
   Trash2,
   Check,
   ImagePlus,
+  ImageOff,
   ChevronDown,
   Package,
   PackageCheck,
@@ -36,8 +37,15 @@ interface ProductItem {
   gambar_url: string | null;
 }
 
+const revokeBlobUrl = (url: string) => {
+  if (url.startsWith("blob:")) {
+    URL.revokeObjectURL(url);
+  }
+};
+
 export default function AdminKategoriProdukPage() {
   const router = useRouter();
+  const productFileInputRef = useRef<HTMLInputElement | null>(null);
   const categoryFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [categories, setCategories] = useState<CategoryItem[]>([]);
@@ -209,8 +217,13 @@ export default function AdminKategoriProdukPage() {
   };
 
   const closeProductModal = () => {
+    revokeBlobUrl(productForm.gambar_url);
     setIsProductModalOpen(false);
     setProductFormError(null);
+    setSelectedImageFile(null);
+    if (productFileInputRef.current) {
+      productFileInputRef.current.value = "";
+    }
   };
 
   const openAddProductModal = () => {
@@ -218,6 +231,9 @@ export default function AdminKategoriProdukPage() {
     setProductFormError(null);
     setEditingProduct(null);
     setSelectedImageFile(null);
+    if (productFileInputRef.current) {
+      productFileInputRef.current.value = "";
+    }
     setProductForm({
       nama: "",
       category_id:
@@ -237,6 +253,9 @@ export default function AdminKategoriProdukPage() {
     setProductFormError(null);
     setEditingProduct(product);
     setSelectedImageFile(null);
+    if (productFileInputRef.current) {
+      productFileInputRef.current.value = "";
+    }
     setProductForm({
       nama: product.nama,
       category_id: product.category_id || categories[0]?.id || "",
@@ -251,9 +270,19 @@ export default function AdminKategoriProdukPage() {
   const handleProductImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    revokeBlobUrl(productForm.gambar_url);
     setSelectedImageFile(file);
     const previewUrl = URL.createObjectURL(file);
     setProductForm((prev) => ({ ...prev, gambar_url: previewUrl }));
+  };
+
+  const handleRemoveProductImage = () => {
+    revokeBlobUrl(productForm.gambar_url);
+    setSelectedImageFile(null);
+    setProductForm((prev) => ({ ...prev, gambar_url: "" }));
+    if (productFileInputRef.current) {
+      productFileInputRef.current.value = "";
+    }
   };
 
   const handleSaveProduct = async (e: React.FormEvent) => {
@@ -283,7 +312,7 @@ export default function AdminKategoriProdukPage() {
     }
 
     if (!Number.isFinite(parsedHargaModal) || parsedHargaModal < 500) {
-      setProductFormError("Harga modal tidak boleh negatif.");
+      setProductFormError("Harga modal minimal Rp 500.");
       return;
     }
 
@@ -304,12 +333,12 @@ export default function AdminKategoriProdukPage() {
     setIsLoading(true);
 
     try {
-      let finalGambarUrl: string | null = editingProduct
-        ? editingProduct.gambar_url
-        : null;
+      let finalGambarUrl: string | null = null;
 
       if (selectedImageFile) {
         finalGambarUrl = await uploadProductImage(selectedImageFile);
+      } else if (productForm.gambar_url.trim()) {
+        finalGambarUrl = editingProduct ? editingProduct.gambar_url : null;
       }
 
       const payload = {
@@ -354,12 +383,17 @@ export default function AdminKategoriProdukPage() {
         err instanceof Error ? err.message : "Terjadi kesalahan saat menyimpan.";
       setErrorBanner(message);
     } finally {
+      revokeBlobUrl(productForm.gambar_url);
       setSelectedImageFile(null);
+      if (productFileInputRef.current) {
+        productFileInputRef.current.value = "";
+      }
       setIsLoading(false);
     }
   };
 
   const resetCategoryForm = () => {
+    revokeBlobUrl(categoryImagePreview);
     setCategoryNameInput("");
     setCategoryImageFile(null);
     setCategoryImagePreview("");
@@ -386,8 +420,18 @@ export default function AdminKategoriProdukPage() {
   ) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    revokeBlobUrl(categoryImagePreview);
     setCategoryImageFile(file);
     setCategoryImagePreview(URL.createObjectURL(file));
+  };
+
+  const handleRemoveNewCategoryImage = () => {
+    revokeBlobUrl(categoryImagePreview);
+    setCategoryImageFile(null);
+    setCategoryImagePreview("");
+    if (categoryFileInputRef.current) {
+      categoryFileInputRef.current.value = "";
+    }
   };
 
   const handleAddCategory = async (e: React.FormEvent) => {
@@ -544,6 +588,38 @@ export default function AdminKategoriProdukPage() {
     }
   };
 
+  const handleRemoveCategoryPhoto = async (categoryId: string) => {
+    setErrorBanner(null);
+    setUploadingPhotoId(categoryId);
+
+    try {
+      const { data, error } = await supabase
+        .from("categories")
+        .update({ gambar_url: null })
+        .eq("id", categoryId)
+        .select("id, nama, gambar_url")
+        .single();
+
+      if (error) {
+        throw new Error("Gagal menghapus foto kategori: " + error.message);
+      }
+
+      if (data) {
+        setCategories((prev) =>
+          prev.map((c) => (c.id === categoryId ? data : c))
+        );
+      }
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : "Terjadi kesalahan saat menghapus foto kategori.";
+      setErrorBanner(message);
+    } finally {
+      setUploadingPhotoId(null);
+    }
+  };
+
   const handleDeleteCategory = async (categoryId: string) => {
     setErrorBanner(null);
     const { error } = await supabase
@@ -623,7 +699,8 @@ export default function AdminKategoriProdukPage() {
   const previewHargaJual = Number(productForm.harga) || 0;
   const previewHargaModal = Number(productForm.harga_modal) || 0;
   const isPriceInvalid =
-    productForm.harga.trim() !== "" && previewHargaJual <= previewHargaModal;
+    productForm.harga.trim() !== "" &&
+    (previewHargaJual <= 500 || previewHargaJual <= previewHargaModal);
 
   const renderProductRow = (product: ProductItem) => {
     const isChecked = selectedProductIds.includes(product.id);
@@ -850,7 +927,7 @@ export default function AdminKategoriProdukPage() {
             </div>
           </div>
 
-          {/* 2. Toolbar: Khusus Mobile (Semua Kategori + Tambah Kategori sejajar, Search & Tambah Produk full), Desktop normal */}
+          {/* 2. Toolbar */}
           <div className="bg-white rounded-2xl border border-gray-200/80 p-3.5 sm:px-5 sm:py-4 shadow-2xs flex flex-wrap lg:flex-nowrap items-center gap-2 sm:gap-3">
             {/* 1. Semua Kategori */}
             <div className="relative flex-1 min-w-0 lg:flex-initial lg:w-48 order-1">
@@ -1075,21 +1152,50 @@ export default function AdminKategoriProdukPage() {
                   <label className="block font-semibold text-gray-700 mb-1.5">
                     Foto Produk
                   </label>
-                  <label className="flex items-center gap-3.5 p-3 rounded-xl border border-dashed border-amber-300 bg-amber-50/30 hover:bg-amber-50/60 cursor-pointer transition">
-                    <div className="w-14 h-14 rounded-lg bg-white border border-gray-200 flex items-center justify-center relative overflow-hidden shrink-0">
-                      {productForm.gambar_url ? (
-                        <Image
-                          src={productForm.gambar_url}
-                          alt="Preview"
-                          fill
-                          unoptimized
-                          className="object-contain p-1"
-                        />
-                      ) : (
-                        <ImagePlus className="w-5 h-5 text-amber-500" />
+                  <div className="flex items-center gap-3.5 p-3 rounded-xl border border-dashed border-amber-300 bg-amber-50/30 hover:bg-amber-50/60 transition">
+                    {/* Kotak Foto dengan Tombol Trash di Dalamnya */}
+                    <div className="w-16 h-16 rounded-lg bg-white border border-gray-200 flex items-center justify-center relative overflow-hidden shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => productFileInputRef.current?.click()}
+                        aria-label={
+                          productForm.gambar_url
+                            ? "Ganti foto produk"
+                            : "Pilih foto produk"
+                        }
+                        className="w-full h-full flex items-center justify-center cursor-pointer"
+                      >
+                        {productForm.gambar_url ? (
+                          <Image
+                            src={productForm.gambar_url}
+                            alt="Preview"
+                            fill
+                            unoptimized
+                            className="object-contain p-1"
+                          />
+                        ) : (
+                          <ImagePlus className="w-5 h-5 text-amber-500" />
+                        )}
+                      </button>
+
+                      {productForm.gambar_url && (
+                        <button
+                          type="button"
+                          onClick={handleRemoveProductImage}
+                          aria-label="Hapus foto produk"
+                          title="Hapus foto produk"
+                          className="absolute top-1 right-1 z-10 w-5 h-5 rounded-md bg-red-500/90 hover:bg-red-600 text-white flex items-center justify-center shadow-xs transition cursor-pointer"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
                       )}
                     </div>
-                    <div>
+
+                    <button
+                      type="button"
+                      onClick={() => productFileInputRef.current?.click()}
+                      className="flex-1 text-left cursor-pointer"
+                    >
                       <span className="block font-bold text-amber-700 text-xs">
                         {productForm.gambar_url
                           ? "Ganti Foto Produk"
@@ -1098,14 +1204,16 @@ export default function AdminKategoriProdukPage() {
                       <span className="block text-[11px] text-gray-400 mt-0.5">
                         Format PNG, JPG, atau WEBP
                       </span>
-                    </div>
+                    </button>
+
                     <input
+                      ref={productFileInputRef}
                       type="file"
                       accept="image/*"
                       onChange={handleProductImageUpload}
                       className="hidden"
                     />
-                  </label>
+                  </div>
                 </div>
 
                 <div>
@@ -1291,21 +1399,49 @@ export default function AdminKategoriProdukPage() {
               )}
 
               <form onSubmit={handleAddCategory} className="space-y-3 mb-5">
-                <label className="flex items-center gap-3.5 p-3 rounded-xl border border-dashed border-amber-300 bg-amber-50/30 hover:bg-amber-50/60 cursor-pointer transition">
-                  <div className="w-14 h-14 rounded-full bg-white border border-gray-200 flex items-center justify-center relative overflow-hidden shrink-0">
-                    {categoryImagePreview ? (
-                      <Image
-                        src={categoryImagePreview}
-                        alt="Preview Kategori"
-                        fill
-                        unoptimized
-                        className="object-contain p-1.5"
-                      />
-                    ) : (
-                      <ImagePlus className="w-5 h-5 text-amber-500" />
+                <div className="flex items-center gap-3.5 p-3 rounded-xl border border-dashed border-amber-300 bg-amber-50/30 hover:bg-amber-50/60 transition">
+                  <div className="w-16 h-16 rounded-full bg-white border border-gray-200 flex items-center justify-center relative overflow-hidden shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => categoryFileInputRef.current?.click()}
+                      aria-label={
+                        categoryImagePreview
+                          ? "Ganti foto kategori"
+                          : "Pilih foto kategori"
+                      }
+                      className="w-full h-full flex items-center justify-center cursor-pointer"
+                    >
+                      {categoryImagePreview ? (
+                        <Image
+                          src={categoryImagePreview}
+                          alt="Preview Kategori"
+                          fill
+                          unoptimized
+                          className="object-contain p-1.5"
+                        />
+                      ) : (
+                        <ImagePlus className="w-5 h-5 text-amber-500" />
+                      )}
+                    </button>
+
+                    {categoryImagePreview && (
+                      <button
+                        type="button"
+                        onClick={handleRemoveNewCategoryImage}
+                        aria-label="Hapus foto kategori"
+                        title="Hapus foto kategori"
+                        className="absolute top-1 right-1 z-10 w-5 h-5 rounded-full bg-red-500/90 hover:bg-red-600 text-white flex items-center justify-center shadow-xs transition cursor-pointer"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
                     )}
                   </div>
-                  <div>
+
+                  <button
+                    type="button"
+                    onClick={() => categoryFileInputRef.current?.click()}
+                    className="flex-1 text-left cursor-pointer"
+                  >
                     <span className="block font-bold text-amber-700 text-xs">
                       {categoryImagePreview
                         ? "Ganti Foto Kategori"
@@ -1314,7 +1450,8 @@ export default function AdminKategoriProdukPage() {
                     <span className="block text-[11px] text-gray-400 mt-0.5">
                       Format PNG, JPG, atau WEBP
                     </span>
-                  </div>
+                  </button>
+
                   <input
                     ref={categoryFileInputRef}
                     type="file"
@@ -1322,7 +1459,7 @@ export default function AdminKategoriProdukPage() {
                     onChange={handleCategoryImageUpload}
                     className="hidden"
                   />
-                </label>
+                </div>
 
                 <div className="flex flex-col sm:flex-row gap-2">
                   <input
@@ -1413,6 +1550,22 @@ export default function AdminKategoriProdukPage() {
                           <div className="flex items-center gap-1 shrink-0">
                             {isInlineEditing ? (
                               <>
+                                {cat.gambar_url && (
+                                  <button
+                                    type="button"
+                                    disabled={
+                                      isSavingThisRow || isUploadingThisRow
+                                    }
+                                    onClick={() =>
+                                      handleRemoveCategoryPhoto(cat.id)
+                                    }
+                                    aria-label={`Hapus foto kategori ${cat.nama}`}
+                                    title="Hapus foto kategori"
+                                    className="p-1.5 rounded-lg text-red-500 hover:bg-red-50 transition cursor-pointer disabled:opacity-50"
+                                  >
+                                    <ImageOff className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
                                 <button
                                   type="button"
                                   disabled={isSavingThisRow}
@@ -1468,6 +1621,21 @@ export default function AdminKategoriProdukPage() {
                                     className="hidden"
                                   />
                                 </label>
+
+                                {cat.gambar_url && (
+                                  <button
+                                    type="button"
+                                    disabled={isUploadingThisRow}
+                                    onClick={() =>
+                                      handleRemoveCategoryPhoto(cat.id)
+                                    }
+                                    aria-label={`Hapus foto kategori ${cat.nama}`}
+                                    title="Hapus foto kategori"
+                                    className="p-1.5 rounded-lg text-red-500 hover:bg-red-50 transition cursor-pointer disabled:opacity-50"
+                                  >
+                                    <ImageOff className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
 
                                 <button
                                   type="button"

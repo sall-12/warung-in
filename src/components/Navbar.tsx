@@ -55,6 +55,7 @@ export default function Navbar() {
     pathname.startsWith("/admin") ||
     pathname.startsWith("/checkout") ||
     pathname === "/keranjang" ||
+    pathname === "/akun/ubah-password" ||
     pathname === "/akun/pesanan" ||
     pathname === "/login" ||
     pathname === "/register" ||
