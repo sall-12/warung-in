@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useMemo, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { Package } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useCart } from "@/context/CartContext";
@@ -25,7 +25,6 @@ interface ProductSalesRow {
 }
 
 function KatalogContent() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const { isAdmin } = useCart();
 
@@ -137,16 +136,6 @@ function KatalogContent() {
             );
           })}
         </div>
-
-        {(searchKeyword || categoryFilter) && (
-          <button
-            type="button"
-            onClick={() => router.replace("/katalog")}
-            className="pb-3 text-xs font-semibold text-amber-600 hover:underline cursor-pointer"
-          >
-            Reset Filter
-          </button>
-        )}
       </div>
 
       {/* Grid Produk */}

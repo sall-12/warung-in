@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, Lock, Eye, EyeOff, Check, Phone } from "lucide-react";
+import { ChevronLeft, Lock, Eye, EyeOff, Check } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { resolveProfileContact } from "@/lib/auth";
 import LoadingPopup from "@/components/LoadingPopup";
@@ -213,13 +213,6 @@ export default function UbahPasswordPage() {
                 onSubmit={handleCurrentPasswordSubmit}
                 className="space-y-3"
               >
-                {accountInfo.noHp && (
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 border border-amber-200/80 text-amber-800 text-xs font-semibold mb-1">
-                    <Phone className="w-3.5 h-3.5 shrink-0" />
-                    <span>Akun: {maskedPhone}</span>
-                  </div>
-                )}
-
                 <div className="relative">
                   <Lock className="w-4.5 h-4.5 shrink-0 text-gray-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
@@ -362,7 +355,7 @@ export default function UbahPasswordPage() {
                   <button
                     type="submit"
                     disabled={isLoading}
-                    className="bg-yellow-400 hover:bg-yellow-500 disabled:opacity-60 active:scale-[0.99] text-white font-bold text-xs sm:text-sm px-7 py-2.5 rounded-full transition shadow-xs cursor-pointer"
+                    className="bg-amber-400 hover:bg-amber-500 disabled:opacity-60 active:scale-[0.99] text-white font-bold text-xs sm:text-sm px-7 py-2.5 rounded-full transition shadow-xs cursor-pointer"
                   >
                     Simpan Kata Sandi
                   </button>

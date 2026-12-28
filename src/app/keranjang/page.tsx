@@ -136,7 +136,7 @@ export default function KeranjangPage() {
             <div className="w-16 h-16 rounded-full bg-amber-50 text-amber-500 flex items-center justify-center mb-4">
               <ShoppingCart className="w-8 h-8" />
             </div>
-            <h2 className="text-base sm:text-lg font-bold text-gray-900 mb-1">
+            <h2 className="text-base sm:text-lg font-semibold text-gray-900 mb-1">
               Keranjang Belanja Masih Kosong
             </h2>
             <p className="text-xs sm:text-sm text-gray-500 max-w-sm mb-6 leading-relaxed">

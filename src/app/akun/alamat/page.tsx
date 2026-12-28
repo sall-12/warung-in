@@ -22,7 +22,6 @@ import {
   initAddressesSync,
   addUserAddress,
   updateUserAddress,
-  setPrimaryUserAddress,
   deleteUserAddress,
 } from "@/lib/addressStore";
 
@@ -159,11 +158,6 @@ export default function AkunAlamatPage() {
     }
   };
 
-  const handleSetPrimary = async (addressId: string) => {
-    if (!userId) return;
-    await setPrimaryUserAddress(userId, addressId);
-  };
-
   const handleConfirmDelete = async () => {
     if (!userId || !deleteTarget) return;
     const targetId = deleteTarget.id;
@@ -263,16 +257,6 @@ export default function AkunAlamatPage() {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 shrink-0 self-end sm:self-start">
-                    {!item.isPrimary && (
-                      <button
-                        type="button"
-                        onClick={() => handleSetPrimary(item.id)}
-                        className="px-3 py-1.5 rounded-full border border-gray-300 hover:border-yellow-400 hover:bg-yellow-50 text-gray-700 font-semibold text-xs transition cursor-pointer"
-                      >
-                        Jadikan Utama
-                      </button>
-                    )}
-
                     <button
                       type="button"
                       onClick={() => openEditModal(item)}

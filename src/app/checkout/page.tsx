@@ -5,8 +5,14 @@ import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
+  ArrowLeft,
+  ArrowLeftRight,
+  Banknote,
+  ChevronDown,
   ChevronLeft,
+  ChevronRight,
   Plus,
+  QrCode,
   ZoomIn,
   X,
   Copy,
@@ -42,9 +48,30 @@ import {
 import { useCart } from "@/context/CartContext";
 import AddressFormFields from "@/components/AddressFormFields";
 
-const BANK_ACCOUNTS = [
-  { bank: "BCA" as const, displayNumber: "123 456 7890", rawNumber: "1234567890" },
-  { bank: "BRI" as const, displayNumber: "0987 654 3210", rawNumber: "09876543210" },
+type PaymentMethodType = "COD" | "QRIS" | "Transfer Bank";
+type BankCode = "BCA" | "BRI";
+
+const BANK_ACCOUNTS: {
+  bank: BankCode;
+  name: string;
+  displayNumber: string;
+  rawNumber: string;
+  badgeColor: string;
+}[] = [
+  {
+    bank: "BCA",
+    name: "Bank BCA",
+    displayNumber: "123 456 7890",
+    rawNumber: "1234567890",
+    badgeColor: "bg-blue-50 text-blue-700 border-blue-200",
+  },
+  {
+    bank: "BRI",
+    name: "Bank BRI",
+    displayNumber: "0987 654 321",
+    rawNumber: "0987654321",
+    badgeColor: "bg-sky-50 text-sky-700 border-sky-200",
+  },
 ];
 
 interface AddressModalProps {
@@ -77,7 +104,7 @@ function AddressModal({
           aria-label="Tutup"
           className="absolute top-4 right-4 text-gray-400 hover:text-gray-700 cursor-pointer"
         >
-        
+          <X className="w-5 h-5" />
         </button>
 
         <h3 className="text-base font-bold text-gray-900 mb-4">{title}</h3>
@@ -107,11 +134,11 @@ function AddressModal({
 }
 
 interface BankAccountCardProps {
-  bank: "BCA" | "BRI";
+  bank: BankCode;
   displayNumber: string;
   rawNumber: string;
-  copiedBank: "BCA" | "BRI" | null;
-  onCopy: (rekening: string, bank: "BCA" | "BRI") => void;
+  copiedBank: BankCode | null;
+  onCopy: (rekening: string, bank: BankCode) => void;
 }
 
 function BankAccountCard({
@@ -124,7 +151,7 @@ function BankAccountCard({
   const isCopied = copiedBank === bank;
 
   return (
-    <div className="bg-white border border-gray-200 rounded-md p-3 md:p-4 mb-2.5 shadow-sm w-full md:min-w-[340px] md:w-fit">
+    <div className="bg-white border border-gray-200 rounded-xl p-3.5 md:p-4 shadow-2xs w-full md:min-w-85 md:w-fit">
       <p className="text-[10px] md:text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">
         Bank {bank}
       </p>
@@ -136,16 +163,22 @@ function BankAccountCard({
           type="button"
           onClick={() => onCopy(rawNumber, bank)}
           aria-label={`Salin nomor rekening ${bank}`}
-          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold border transition cursor-pointer shrink-0 ${
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer shrink-0 ${
             isCopied
-              ? "bg-green-50 border-green-300 text-green-700"
+              ? "bg-emerald-50 border-emerald-300 text-emerald-700"
               : "bg-yellow-50 hover:bg-yellow-100 border-amber-300 text-amber-800"
           }`}
         >
           {isCopied ? (
-            <Check className="w-3.5 h-3.5" />
+            <>
+              <Check className="w-3.5 h-3.5" />
+              <span>Tersalin</span>
+            </>
           ) : (
-            <Copy className="w-3.5 h-3.5" />
+            <>
+              <Copy className="w-3.5 h-3.5" />
+              <span>Salin</span>
+            </>
           )}
         </button>
       </div>
@@ -153,6 +186,20 @@ function BankAccountCard({
         a.n. Warung In Sejahtera
       </p>
     </div>
+  );
+}
+
+function RadioIndicator({ checked }: { checked: boolean }) {
+  return (
+    <span
+      className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 transition ${
+        checked
+          ? "bg-amber-500 text-white"
+          : "border-2 border-gray-300 bg-white"
+      }`}
+    >
+      {checked && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+    </span>
   );
 }
 
@@ -192,16 +239,24 @@ export default function CheckoutPage() {
     isPrimary: false,
   });
 
-  const [paymentMethod, setPaymentMethod] = useState<
-    "COD" | "QRIS" | "Transfer Bank"
-  >("Transfer Bank");
+  const [paymentMethod, setPaymentMethod] =
+    useState<PaymentMethodType>("Transfer Bank");
+  const [selectedBank, setSelectedBank] = useState<BankCode>("BCA");
+
+  // State Modal Pilihan Metode Pembayaran
+  const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
+  const [draftPaymentMethod, setDraftPaymentMethod] =
+    useState<PaymentMethodType>("Transfer Bank");
+  const [draftBank, setDraftBank] = useState<BankCode>("BCA");
+  const [isBankExpanded, setIsBankExpanded] = useState(true);
+
   const [shippingOption, setShippingOption] = useState<"Diantar" | "Diambil">(
     "Diantar"
   );
   const [buktiTransfer, setBuktiTransfer] = useState<File | null>(null);
   const [buktiPreview, setBuktiPreview] = useState<string | null>(null);
   const [isQrisOpen, setIsQrisOpen] = useState(false);
-  const [copiedBank, setCopiedBank] = useState<"BCA" | "BRI" | null>(null);
+  const [copiedBank, setCopiedBank] = useState<BankCode | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isOrderSuccessOpen, setIsOrderSuccessOpen] = useState(false);
@@ -256,7 +311,6 @@ export default function CheckoutPage() {
       if (primary) {
         setSelectedAddressId(primary.id);
       } else {
-        // Jika belum punya alamat, buka form tambah alamat langsung di halaman checkout
         setNewAddress({
           nama: resolvedName,
           noHp: resolvedPhone,
@@ -275,7 +329,6 @@ export default function CheckoutPage() {
     };
   }, [router]);
 
-  // Alihkan akun admin ke dashboard jika membuka /checkout
   useEffect(() => {
     if (isAdmin) {
       router.replace("/admin");
@@ -292,11 +345,37 @@ export default function CheckoutPage() {
     addresses[0] ||
     null;
 
+  const activeBankAccount =
+    BANK_ACCOUNTS.find((acc) => acc.bank === selectedBank) || BANK_ACCOUNTS[0];
+
+  const paymentSummaryLabel =
+    paymentMethod === "Transfer Bank"
+      ? `Transfer Bank - ${selectedBank}`
+      : paymentMethod === "COD"
+      ? "COD (Bayar di Tempat)"
+      : "QRIS";
+
   const checkoutItems = items.filter((item) => item.selected);
   const totalSubtotal = checkoutItems.reduce(
     (sum, item) => sum + item.harga * item.qty,
     0
   );
+
+  const openPaymentModal = () => {
+    setDraftPaymentMethod(paymentMethod);
+    setDraftBank(selectedBank);
+    setIsBankExpanded(paymentMethod === "Transfer Bank");
+    setIsPaymentModalOpen(true);
+  };
+
+  const handleConfirmPaymentMethod = () => {
+    setPaymentMethod(draftPaymentMethod);
+    setSelectedBank(draftBank);
+    if (draftPaymentMethod === "COD") {
+      handleRemoveBukti();
+    }
+    setIsPaymentModalOpen(false);
+  };
 
   const openAddAddressModal = () => {
     setNewAddress({
@@ -365,7 +444,7 @@ export default function CheckoutPage() {
     setBuktiPreview(null);
   };
 
-  const handleCopyRekening = (rekening: string, bank: "BCA" | "BRI") => {
+  const handleCopyRekening = (rekening: string, bank: BankCode) => {
     navigator.clipboard.writeText(rekening);
     setCopiedBank(bank);
     setTimeout(() => setCopiedBank(null), 2000);
@@ -490,9 +569,9 @@ export default function CheckoutPage() {
             alt="Logo Warung.in"
             width={120}
             height={32}
-            className="w-[120px] object-contain"
+            className="w-30 object-contain"
           />
-          <div className="h-6 w-px bg-gray-300"></div>
+          <div className="h-6 w-px bg-gray-300" />
           <h1 className="text-lg font-bold text-gray-800">Checkout</h1>
         </div>
       </header>
@@ -530,7 +609,7 @@ export default function CheckoutPage() {
           <button
             type="button"
             onClick={openAddAddressModal}
-            className="bg-amber-400 hover:bg-amber-500 active:scale-[0.99] text-white px-4 py-2 rounded-lg  text-xs md:text-sm font-bold transition flex items-center gap-1.5 shadow-sm cursor-pointer"
+            className="bg-amber-400 hover:bg-amber-500 active:scale-[0.99] text-white px-4 py-2 rounded-lg text-xs md:text-sm font-bold transition flex items-center gap-1.5 shadow-sm cursor-pointer"
           >
             Tambah Alamat <Plus className="w-4 h-4 stroke-[2.5]" />
           </button>
@@ -582,24 +661,13 @@ export default function CheckoutPage() {
 
           <div className="flex items-center gap-2 shrink-0 self-end sm:self-start">
             {selectedAddress ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => openEditAddressModal(selectedAddress)}
-                  className="inline-flex items-center gap-1 text-xs md:text-sm font-bold text-gray-700 hover:text-amber-700 bg-gray-100 hover:bg-yellow-50 border border-gray-200 hover:border-amber-300 px-3.5 py-1.5 rounded-sm transition cursor-pointer"
-                >
-                  <Pencil className="w-3.5 h-3.5" />
-                  <span>Ubah</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setIsSelectAddressOpen(true)}
-                  className="text-xs md:text-sm font-bold text-amber-600 hover:text-yellow-500 bg-yellow-50 hover:bg-yellow-100/80 border border-yellow-200 px-3.5 py-1.5 rounded-sm transition cursor-pointer"
-                >
-                  Pilih Alamat
-                </button>
-              </>
+              <button
+                type="button"
+                onClick={() => setIsSelectAddressOpen(true)}
+                className="text-xs md:text-sm font-bold text-amber-600 hover:text-yellow-500 bg-yellow-50 hover:bg-yellow-100/80 border border-yellow-200 px-3.5 py-1.5 rounded-sm transition cursor-pointer"
+              >
+                Pilih Alamat
+              </button>
             ) : (
               <button
                 type="button"
@@ -680,36 +748,41 @@ export default function CheckoutPage() {
           </div>
 
           <div className="space-y-5 md:space-y-6">
-            {/* Metode Pembayaran */}
+            {/* Metode Pembayaran — Baris Pilih + Instruksi Aktif */}
             <div>
-              <h3 className="text-sm md:text-base font-bold text-gray-800 mb-2 md:mb-3">
-                Metode Pembayaran
-              </h3>
+              <button
+                type="button"
+                onClick={openPaymentModal}
+                className="w-full flex items-center justify-between gap-3 py-3 px-3.5 rounded-sm border border-gray-200 hover:border-amber-400 bg-gray-50/70 hover:bg-amber-50/30 transition cursor-pointer mb-3.5 group"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="w-8 h-8 rounded-full bg-amber-500 text-white flex items-center justify-center shrink-0">
+                    {paymentMethod === "COD" ? (
+                      <Banknote className="w-4 h-4" />
+                    ) : paymentMethod === "QRIS" ? (
+                      <QrCode className="w-4 h-4" />
+                    ) : (
+                      <ArrowLeftRight className="w-4 h-4" />
+                    )}
+                  </span>
+                  <div className="text-left min-w-0">
+                    <p className="text-[11px] text-gray-500 font-medium leading-tight">
+                      Metode Pembayaran
+                    </p>
+                    <p className="text-xs sm:text-sm font-semibold text-gray-900 truncate mt-0.5">
+                      {paymentSummaryLabel}
+                    </p>
+                  </div>
+                </div>
 
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-2 md:gap-3 mb-4">
-                {(["COD", "QRIS", "Transfer Bank"] as const).map((method) => (
-                  <button
-                    key={method}
-                    type="button"
-                    onClick={() => {
-                      setPaymentMethod(method);
-                      if (method === "COD") {
-                        handleRemoveBukti();
-                      }
-                    }}
-                    className={`py-2 px-1 border rounded text-xs md:text-sm font-semibold transition cursor-pointer text-center ${
-                      paymentMethod === method
-                        ? "border-yellow-400 text-yellow-700 bg-yellow-50"
-                        : "border-gray-300 text-gray-600 hover:border-gray-400"
-                    }`}
-                  >
-                    {method}
-                  </button>
-                ))}
-              </div>
+                <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-600 group-hover:text-amber-700 shrink-0">
+                  <span>Ubah</span>
+                  <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition" />
+                </span>
+              </button>
 
               {paymentMethod === "QRIS" && (
-                <div className="p-3 md:p-4 border border-gray-200 rounded-lg bg-gray-50 flex flex-col items-center">
+                <div className="p-3.5 md:p-4 border border-gray-200 rounded-sm bg-gray-50 flex flex-col items-center">
                   <p className="text-xs md:text-sm font-bold text-gray-800 mb-2">
                     Scan QRIS di Bawah Ini:
                   </p>
@@ -718,7 +791,7 @@ export default function CheckoutPage() {
                     type="button"
                     onClick={() => setIsQrisOpen(true)}
                     aria-label="Perbesar gambar QRIS"
-                    className="group relative w-44 h-44 md:w-52 md:h-52 bg-white border border-gray-200 hover:border-amber-400 rounded-lg flex items-center justify-center shadow-sm overflow-hidden mb-1.5 cursor-zoom-in transition"
+                    className="group relative w-44 h-44 md:w-52 md:h-52 bg-white border border-gray-200 hover:border-amber-400 rounded-xl flex items-center justify-center shadow-sm overflow-hidden mb-1.5 cursor-zoom-in transition"
                   >
                     <Image
                       src="/qris.png"
@@ -744,32 +817,30 @@ export default function CheckoutPage() {
               )}
 
               {paymentMethod === "Transfer Bank" && (
-                <div className="p-3 md:p-4 border border-gray-200 rounded-lg bg-gray-50">
-                  <p className="text-xs md:text-sm font-bold text-gray-800 mb-2">
-                    Transfer ke Rekening Berikut:
-                  </p>
-                  {BANK_ACCOUNTS.map((account) => (
-                    <BankAccountCard
-                      key={account.bank}
-                      bank={account.bank}
-                      displayNumber={account.displayNumber}
-                      rawNumber={account.rawNumber}
-                      copiedBank={copiedBank}
-                      onCopy={handleCopyRekening}
-                    />
-                  ))}
+                <div className="p-3.5 md:p-4 border border-gray-200 rounded-xl bg-gray-50 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs md:text-sm font-bold text-gray-800">
+                      Transfer ke Rekening Berikut:
+                    </p>
+                    <button
+                      type="button"
+                      onClick={openPaymentModal}
+                      className="text-[11px] font-bold text-amber-600 hover:underline cursor-pointer"
+                    >
+                      Ganti Bank
+                    </button>
+                  </div>
+
+                  <BankAccountCard
+                    bank={activeBankAccount.bank}
+                    displayNumber={activeBankAccount.displayNumber}
+                    rawNumber={activeBankAccount.rawNumber}
+                    copiedBank={copiedBank}
+                    onCopy={handleCopyRekening}
+                  />
+
                   <p className="text-[10px] md:text-xs text-gray-500 leading-relaxed">
                     Pastikan nominal transfer sesuai dengan total tagihan.
-                  </p>
-                </div>
-              )}
-
-              {paymentMethod === "COD" && (
-                <div className="p-3 md:p-4 border border-yellow-200 rounded-lg bg-yellow-50 flex items-start gap-3">
-                  <span className="text-lg md:text-xl mt-0.5">🛵</span>
-                  <p className="text-xs md:text-sm text-yellow-800 font-medium leading-relaxed">
-                    Anda memilih Bayar di Tempat (COD). Siapkan uang pas saat
-                    kurir mengantarkan pesanan Anda ke alamat tujuan.
                   </p>
                 </div>
               )}
@@ -779,24 +850,17 @@ export default function CheckoutPage() {
             {paymentMethod !== "COD" && (
               <div className="pt-4 border-t border-gray-100">
                 <div className="flex items-center justify-between gap-2 mb-3">
-                  <div className="flex items-center gap-2">
-                  
-                    <div>
-                      <h3 className="text-sm md:text-base font-bold text-gray-800">
-                        Upload Bukti Transfer
-                      </h3>
-                      <p className="text-[11px] md:text-xs text-gray-500">
-                        Unggah foto atau tangkapan layar bukti pembayaran{" "}
-                        <span className="font-semibold text-gray-700">
-                          {paymentMethod}
-                        </span>
-                      </p>
-                    </div>
+                  <div>
+                    <h3 className="text-sm md:text-base font-bold text-gray-800">
+                      Upload Bukti Transfer
+                    </h3>
+                    <p className="text-[11px] md:text-xs text-gray-500">
+                      Unggah foto atau tangkapan layar bukti pembayaran{" "}
+                      <span className="font-semibold text-gray-700">
+                        {paymentSummaryLabel}
+                      </span>
+                    </p>
                   </div>
-
-                  <span className="px-2.5 py-0.5 rounded-sm bg-amber-40 border border-amber-200 text-amber-700 text-[10px] md:text-xs font-bold shrink-0">
-                    {paymentMethod}
-                  </span>
                 </div>
 
                 {!buktiTransfer ? (
@@ -901,7 +965,7 @@ export default function CheckoutPage() {
 
       {/* Sticky Bottom Bar */}
       <div className="fixed bottom-0 left-0 right-0 bg-amber-500 z-40 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.1)]">
-        <div className="max-w-7xl mx-auto flex items-center justify-between h-[72px]">
+        <div className="max-w-7xl mx-auto flex items-center justify-between h-18">
           <div className="flex flex-col text-white justify-center pl-6 sm:pl-16 md:pl-12">
             <span className="text-[11px] md:text-sm font-medium opacity-90 leading-tight">
               Total Pembayaran
@@ -916,13 +980,167 @@ export default function CheckoutPage() {
               type="button"
               onClick={handleCreateOrder}
               disabled={isSubmitting || checkoutItems.length === 0}
-              className="w-full h-full bg-yellow-400 hover:bg-yellow-500 disabled:opacity-70 text-white px-6 md:px-10 font-bold text-sm md:text-base transition cursor-pointer flex items-center justify-center min-w-[130px] md:min-w-[200px] md:py-2.5 md:rounded-full md:shadow-sm"
+              className="w-full h-full bg-yellow-400 hover:bg-yellow-500 disabled:opacity-70 text-white px-6 md:px-10 font-bold text-sm md:text-base transition cursor-pointer flex items-center justify-center min-w-32.5 md:min-w-50 md:py-2.5 md:rounded-full md:shadow-sm"
             >
               Buat Pesanan
             </button>
           </div>
         </div>
       </div>
+
+      {/* Modal / Layar Metode Pembayaran (Daftar Vertikal + Accordion + Konfirmasi) */}
+      {isPaymentModalOpen && (
+        <div
+          onClick={() => setIsPaymentModalOpen(false)}
+          className="fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center sm:p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-gray-100 w-full h-full sm:h-auto sm:max-h-[85vh] sm:max-w-lg sm:rounded-2xl overflow-hidden shadow-2xl flex flex-col"
+          >
+            {/* Header Atas */}
+            <div className="bg-white border-b border-gray-200 px-4 py-3.5 flex items-center gap-3 shrink-0">
+              <button
+                type="button"
+                onClick={() => setIsPaymentModalOpen(false)}
+                aria-label="Kembali"
+                className="p-1.5 -ml-1.5 rounded-full text-amber-600 hover:bg-amber-50 transition cursor-pointer"
+              >
+                <ArrowLeft className="w-5 h-5" />
+              </button>
+              <h3 className="text-base sm:text-lg font-bold text-gray-900">
+                Metode Pembayaran
+              </h3>
+            </div>
+
+            {/* Daftar Metode Pembayaran Vertikal */}
+            <div className="flex-1 overflow-y-auto p-3 sm:p-4">
+              <div className="bg-white rounded-2xl border border-gray-200/80 divide-y divide-gray-100 overflow-hidden shadow-2xs">
+                {/* 1. COD */}
+                <button
+                  type="button"
+                  onClick={() => setDraftPaymentMethod("COD")}
+                  className="w-full px-4 py-4 flex items-center justify-between gap-3 text-left hover:bg-gray-50/80 transition cursor-pointer"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="w-9 h-9 rounded-full bg-amber-500 border border-amber-200 text-white flex items-center justify-center shrink-0">
+                      <Banknote className="w-4.5 h-4.5" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-gray-900">COD</p>
+                      <p className="text-xs text-gray-500 mt-0.5">
+                        Bayar tunai langsung saat pesanan sampai
+                      </p>
+                    </div>
+                  </div>
+                  <RadioIndicator checked={draftPaymentMethod === "COD"} />
+                </button>
+
+                {/* 2. Transfer Bank (Dropdown / Accordion) */}
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => setIsBankExpanded((prev) => !prev)}
+                    className="w-full px-4 py-4 flex items-center justify-between gap-3 text-left hover:bg-gray-50/80 transition cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="w-9 h-9 rounded-full bg-amber-500 border border-amber-200 text-white flex items-center justify-center shrink-0">
+                        <ArrowLeftRight className="w-4.5 h-4.5" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <p className="text-sm font-bold text-gray-900">
+                            Transfer Bank
+                          </p>
+                        </div>
+                        <p className="text-xs text-gray-500 mt-0.5">
+                          Pilih rekening bank tujuan (BCA / BRI)
+                        </p>
+                      </div>
+                    </div>
+
+                    <ChevronDown
+                      className={`w-5 h-5 text-gray-400 shrink-0 transition-transform duration-200 ${
+                        isBankExpanded ? "rotate-180 text-amber-600" : ""
+                      }`}
+                    />
+                  </button>
+
+                  {isBankExpanded && (
+                    <div className="bg-gray-50/70 border-t border-gray-100 divide-y divide-gray-100">
+                      {BANK_ACCOUNTS.map((account) => {
+                        const isSelectedBank =
+                          draftPaymentMethod === "Transfer Bank" &&
+                          draftBank === account.bank;
+
+                        return (
+                          <button
+                            key={account.bank}
+                            type="button"
+                            onClick={() => {
+                              setDraftPaymentMethod("Transfer Bank");
+                              setDraftBank(account.bank);
+                            }}
+                            className="w-full pl-16 pr-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-amber-50/40 transition cursor-pointer"
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <span
+                                className={`px-2 py-1 rounded-md border text-[11px] font-extrabold tracking-wide shrink-0 ${account.badgeColor}`}
+                              >
+                                {account.bank}
+                              </span>
+                              <div className="min-w-0">
+                                <p className="text-xs sm:text-sm font-bold text-gray-800">
+                                  {account.name}
+                                </p>
+                                <p className="text-[11px] font-mono text-gray-500">
+                                  {account.displayNumber}
+                                </p>
+                              </div>
+                            </div>
+                            <RadioIndicator checked={isSelectedBank} />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* 3. QRIS */}
+                <button
+                  type="button"
+                  onClick={() => setDraftPaymentMethod("QRIS")}
+                  className="w-full px-4 py-4 flex items-center justify-between gap-3 text-left hover:bg-gray-50/80 transition cursor-pointer"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="w-9 h-9 rounded-full bg-amber-500 border border-amber-200 text-white flex items-center justify-center shrink-0">
+                      <QrCode className="w-4.5 h-4.5" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-gray-900">QRIS</p>
+                      <p className="text-xs text-gray-500 mt-0.5">
+                        Scan via m-Banking, GoPay, OVO, DANA, ShopeePay
+                      </p>
+                    </div>
+                  </div>
+                  <RadioIndicator checked={draftPaymentMethod === "QRIS"} />
+                </button>
+              </div>
+            </div>
+
+            {/* Footer Sticky Tombol Konfirmasi */}
+            <div className="bg-white border-t border-gray-200 p-3.5 sm:p-4 shrink-0">
+              <button
+                type="button"
+                onClick={handleConfirmPaymentMethod}
+                className="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-600 active:scale-[0.99] text-white font-bold text-sm transition shadow-sm cursor-pointer"
+              >
+                Konfirmasi
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Pop-Up Loading */}
       <LoadingPopup
@@ -1002,7 +1220,7 @@ export default function CheckoutPage() {
                             </>
                           )}
                           {item.isPrimary && (
-                            <span className="px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-700 text-[10px] font-bold">
+                            <span className="px-2 py-0.5 text-amber-700 text-[10px] font-bold">
                               Utama
                             </span>
                           )}
@@ -1077,7 +1295,7 @@ export default function CheckoutPage() {
       {isOrderSuccessOpen && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-md w-full overflow-hidden shadow-2xl border border-gray-100 relative">
-            <div className="h-2 bg-gradient-to-r from-yellow-400 via-amber-400 to-emerald-400" />
+            <div className="h-2 bg-linear-to-r from-yellow-400 via-amber-400 to-emerald-400" />
 
             <div className="p-6 sm:p-8 flex flex-col items-center text-center">
               <div className="relative mb-5">
@@ -1086,7 +1304,7 @@ export default function CheckoutPage() {
                 <span className="w-2 h-2 rounded-full bg-amber-300 absolute -bottom-1 left-0" />
 
                 <div className="w-20 h-20 rounded-full bg-emerald-50 flex items-center justify-center">
-                  <div className="w-14 h-14 rounded-full bg-gradient-to-br from-emerald-400 to-emerald-600 text-white flex items-center justify-center shadow-md">
+                  <div className="w-14 h-14 rounded-full bg-linear-to-br from-emerald-400 to-emerald-600 text-white flex items-center justify-center shadow-md">
                     <Check className="w-8 h-8 stroke-[3]" />
                   </div>
                 </div>
@@ -1102,7 +1320,7 @@ export default function CheckoutPage() {
                 Pesananmu sedang kami siapkan.
               </p>
 
-              <div className="w-full rounded-2xl bg-amber-40/50 border border-amber-50/70 p-4 mb-6 text-xs sm:text-sm space-y-2.5">
+              <div className="w-full rounded-2xl bg-amber-50/50 border border-amber-100 p-4 mb-6 text-xs sm:text-sm space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="text-gray-700">Nomor Pesanan</span>
                   <span className="font-bold text-gray-900">{createdTrx}</span>
@@ -1111,7 +1329,7 @@ export default function CheckoutPage() {
                 <div className="flex items-center justify-between">
                   <span className="text-gray-700">Metode Pembayaran</span>
                   <span className="font-semibold text-gray-800">
-                    {paymentMethod}
+                    {paymentSummaryLabel}
                   </span>
                 </div>
 
@@ -1130,6 +1348,7 @@ export default function CheckoutPage() {
                   </span>
                 </div>
               </div>
+
               <div className="flex flex-col-reverse sm:flex-row items-center gap-3 w-full">
                 <Link
                   href="/"
@@ -1140,7 +1359,7 @@ export default function CheckoutPage() {
                 </Link>
                 <Link
                   href="/akun/pesanan"
-                  className="w-full sm:flex-1 py-2.5 px-4 rounded-full bg-gradient-to-r from-yellow-400 to-amber-500 hover:from-yellow-500 hover:to-amber-600 text-white font-bold text-xs sm:text-sm transition shadow-sm inline-flex items-center justify-center gap-1.5"
+                  className="w-full sm:flex-1 py-2.5 px-4 rounded-full bg-linear-to-r from-yellow-400 to-amber-500 hover:from-yellow-500 hover:to-amber-600 text-white font-bold text-xs sm:text-sm transition shadow-sm inline-flex items-center justify-center gap-1.5"
                 >
                   <ClipboardList className="w-4 h-4" />
                   <span>Lihat Pesanan</span>
@@ -1161,7 +1380,6 @@ export default function CheckoutPage() {
             onClick={(e) => e.stopPropagation()}
             className="bg-white rounded-2xl max-w-sm w-full p-5 shadow-xl relative flex flex-col items-center"
           >
-          
             <h3 className="text-base font-bold text-gray-900 mb-1">
               QRIS Warung.in
             </h3>

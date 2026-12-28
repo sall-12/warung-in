@@ -105,14 +105,14 @@ export default function ProductCard({
         </div>
 
         <h3
-          className={`text-xs sm:text-sm font-medium line-clamp-2 min-h-[32px] sm:min-h-[40px] leading-tight mb-1 sm:mb-2 ${
+          className={`text-xs sm:text-sm font-semibold line-clamp-2 min-h-[32px] sm:min-h-[40px] leading-tight mb-1 sm:mb-2 ${
             isHabis ? "text-gray-500" : "text-gray-900"
           }`}
         >
           {product.nama}
         </h3>
         <p
-          className={`text-xs sm:text-sm font-bold mb-1.5 sm:mb-2 ${
+          className={`text-xs sm:text-sm font-semibold mb-1.5 sm:mb-2 ${
             isHabis ? "text-gray-500" : "text-gray-900"
           }`}
         >

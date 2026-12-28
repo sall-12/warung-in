@@ -496,7 +496,7 @@ export default function AdminSettingPage() {
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center gap-2.5 mb-5">
+              <div className="flex flex-wrap items-center gap-2.5 mb-5 justify-between">
                 <h1 className="text-base md:text-lg font-bold text-gray-900">
                   Profil Saya
                 </h1>

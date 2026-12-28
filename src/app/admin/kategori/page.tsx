@@ -1220,13 +1220,6 @@ export default function AdminKategoriProdukPage() {
                   </div>
                 </div>
 
-                {productForm.harga.trim() !== "" && !isPriceInvalid && (
-                  <p className="text-[11px] font-semibold text-emerald-700">
-                    Estimasi untung:{" "}
-                    {formatRupiah(previewHargaJual - previewHargaModal)} / pcs
-                  </p>
-                )}
-
                 {productFormError && (
                   <div className="bg-red-50 border border-red-200 text-red-700 rounded-xl px-3.5 py-2.5 text-xs flex items-center gap-2">
                     <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
