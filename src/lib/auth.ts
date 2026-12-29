@@ -1,7 +1,8 @@
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
 
-const INTERNAL_EMAIL_DOMAIN = "@warungin.local";
+const INTERNAL_EMAIL_DOMAIN = "@warungin.app";
+const LEGACY_INTERNAL_EMAIL_DOMAINS = ["@warungin.local"];
 
 interface ResolvedProfileContact {
   nama: string;
@@ -41,25 +42,28 @@ export function isAdminUser(
 }
 
 export function normalizePhoneNumber(raw: string): string {
-  const cleaned = raw.replace(/[^\d+]/g, "");
-  if (cleaned.startsWith("+62")) {
-    return "0" + cleaned.slice(3);
+  const digits = raw.replace(/\D/g, "");
+  if (!digits) return "";
+  if (digits.startsWith("62")) {
+    return "0" + digits.slice(2);
   }
-  if (cleaned.startsWith("62")) {
-    return "0" + cleaned.slice(2);
-  }
-  return cleaned;
+  return digits;
 }
 
 export function phoneToFallbackEmail(normalizedPhone: string): string {
-  return `${normalizedPhone}${INTERNAL_EMAIL_DOMAIN}`;
+  const cleanPhone = normalizePhoneNumber(normalizedPhone);
+  return `${cleanPhone}${INTERNAL_EMAIL_DOMAIN}`;
 }
 
 function isInternalFallbackEmail(
   email: string | null | undefined
 ): boolean {
   if (!email) return true;
-  return email.toLowerCase().endsWith(INTERNAL_EMAIL_DOMAIN);
+  const lower = email.toLowerCase();
+  return (
+    lower.endsWith(INTERNAL_EMAIL_DOMAIN) ||
+    LEGACY_INTERNAL_EMAIL_DOMAINS.some((domain) => lower.endsWith(domain))
+  );
 }
 
 function readStringField(
@@ -115,7 +119,14 @@ export function resolveProfileContact(
   const authEmail =
     typeof userObj?.email === "string" ? userObj.email.trim() : "";
 
-  const rawEmail = pickField(["email", "email_opsional"]) || authEmail;
+  const profileRow = otherObjs.find((obj) =>
+    Object.prototype.hasOwnProperty.call(obj, "email")
+  );
+
+  const rawEmail = profileRow
+    ? readStringField(profileRow, ["email"])
+    : pickField(["email", "email_opsional"]) || authEmail;
+
   const email = isInternalFallbackEmail(rawEmail) ? "" : rawEmail;
 
   const fallbackPhoneFromAuthEmail =
@@ -150,13 +161,32 @@ export function resolveProfileContact(
 
 export async function resolveLoginEmail(identifier: string): Promise<string> {
   const trimmed = identifier.trim();
+
+  // Jika login memakai email, wajib cocok dengan email yang masih aktif di tabel profiles
   if (trimmed.includes("@")) {
-    return trimmed.toLowerCase();
+    const normalizedEmail = trimmed.toLowerCase();
+
+    // Tolak login manual dengan domain fallback internal
+    if (isInternalFallbackEmail(normalizedEmail)) {
+      return "";
+    }
+
+    const { data: rpcEmail, error: rpcError } = await supabase.rpc(
+      "get_auth_email_by_email",
+      { p_email: normalizedEmail }
+    );
+
+    if (!rpcError && typeof rpcEmail === "string" && rpcEmail.includes("@")) {
+      return rpcEmail.toLowerCase();
+    }
+
+    // Jika email sudah dihapus dari profiles atau tidak terdaftar, tolak login
+    return "";
   }
 
   const normalizedPhone = normalizePhoneNumber(trimmed);
 
-  // 1. Cek via RPC jika user mendaftar dengan email opsional
+  // 1. Cek via RPC untuk akun dengan email opsional maupun fallback
   const { data: rpcEmail, error: rpcError } = await supabase.rpc(
     "get_auth_email_by_phone",
     { p_phone: normalizedPhone }

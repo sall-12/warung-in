@@ -23,6 +23,8 @@ import {
 } from "@/lib/auth";
 import LoadingPopup from "@/components/LoadingPopup";
 
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 export default function RegisterPage() {
   const router = useRouter();
   const [nama, setNama] = useState("");
@@ -51,12 +53,12 @@ export default function RegisterPage() {
       return;
     }
 
-    if (normalizedPhone.length < 9) {
-      setErrorMsg("Masukkan nomor HP yang valid (minimal 9 digit).");
+    if (normalizedPhone.length < 9 || normalizedPhone.length > 15) {
+      setErrorMsg("Masukkan nomor HP yang valid (9–15 digit).");
       return;
     }
 
-    if (trimmedOptionalEmail && !trimmedOptionalEmail.includes("@")) {
+    if (trimmedOptionalEmail && !EMAIL_REGEX.test(trimmedOptionalEmail)) {
       setErrorMsg("Format email opsional tidak valid.");
       return;
     }
@@ -74,20 +76,38 @@ export default function RegisterPage() {
     setIsLoading(true);
 
     try {
-      // Pastikan nomor HP belum terdaftar pada akun lain
-      const { data: existingPhoneEmail } = await supabase.rpc(
-        "get_auth_email_by_phone",
+      // 1. Pastikan nomor HP belum terdaftar pada akun lain
+      const { data: phoneExists, error: phoneCheckError } = await supabase.rpc(
+        "is_phone_registered",
         { p_phone: normalizedPhone }
       );
 
-      if (
-        typeof existingPhoneEmail === "string" &&
-        existingPhoneEmail.includes("@")
-      ) {
-        setErrorMsg("Nomor HP ini sudah terdaftar. Silakan langsung masuk.");
+      if (!phoneCheckError && phoneExists === true) {
+        setErrorMsg(
+          "Nomor HP ini sudah terdaftar. Gunakan nomor lain atau langsung masuk."
+        );
         return;
       }
 
+      // Fallback jika RPC is_phone_registered belum tersedia
+      if (phoneCheckError) {
+        const { data: existingPhoneEmail } = await supabase.rpc(
+          "get_auth_email_by_phone",
+          { p_phone: normalizedPhone }
+        );
+
+        if (
+          typeof existingPhoneEmail === "string" &&
+          existingPhoneEmail.includes("@")
+        ) {
+          setErrorMsg(
+            "Nomor HP ini sudah terdaftar. Gunakan nomor lain atau langsung masuk."
+          );
+          return;
+        }
+      }
+
+      // 2. Gunakan email opsional jika diisi, atau email fallback berbasis nomor HP
       const authEmail =
         trimmedOptionalEmail || phoneToFallbackEmail(normalizedPhone);
 
@@ -105,36 +125,63 @@ export default function RegisterPage() {
       });
 
       if (error) {
-        const isAlreadyRegistered = error.message
-          .toLowerCase()
-          .includes("already registered");
+        const lowerMsg = error.message.toLowerCase();
+        if (lowerMsg.includes("already registered")) {
+          setErrorMsg(
+            "Nomor HP atau email ini sudah terdaftar. Silakan langsung masuk."
+          );
+        } else if (lowerMsg.includes("invalid") && lowerMsg.includes("email")) {
+          setErrorMsg(
+            "Format email tidak valid. Pastikan pengaturan email fallback sudah benar."
+          );
+        } else {
+          setErrorMsg(error.message || "Gagal mendaftar. Silakan coba lagi.");
+        }
+        return;
+      }
+
+      // Cegah kasus sukses palsu dari Supabase saat akun sudah pernah terdaftar
+      if (data.user?.identities && data.user.identities.length === 0) {
         setErrorMsg(
-          isAlreadyRegistered
-            ? "Nomor HP atau email ini sudah terdaftar. Silakan langsung masuk."
-            : error.message || "Gagal mendaftar. Silakan coba lagi."
+          "Nomor HP atau email ini sudah terdaftar. Silakan langsung masuk."
         );
         return;
       }
 
+      // 3. Simpan data profil ke tabel profiles (email tetap NULL jika tidak diisi)
       if (data.user) {
-        await supabase.from("profiles").upsert({
-          id: data.user.id,
-          nama: trimmedNama,
-          no_hp: normalizedPhone,
-          email: trimmedOptionalEmail || null,
-          role: "pembeli",
-        });
+        const { error: profileError } = await supabase.from("profiles").upsert(
+          {
+            id: data.user.id,
+            nama: trimmedNama,
+            no_hp: normalizedPhone,
+            email: trimmedOptionalEmail || null,
+            role: "pembeli",
+          },
+          { onConflict: "id" }
+        );
+
+        if (profileError) {
+          const isDuplicate =
+            profileError.code === "23505" ||
+            profileError.message.toLowerCase().includes("duplicate") ||
+            profileError.message.toLowerCase().includes("unique");
+
+          if (isDuplicate) {
+            await supabase.auth.signOut();
+            setErrorMsg(
+              "Nomor HP atau email ini sudah digunakan oleh akun lain."
+            );
+            return;
+          }
+        }
       }
 
       const redirectTo = getSafeRedirectPath("");
 
-      // Jika sesi langsung aktif (tanpa perlu konfirmasi email), langsung masuk
+      // Jika sesi langsung aktif (Confirm email nonaktif), langsung masuk
       if (data.session) {
-        if (redirectTo) {
-          router.replace(redirectTo);
-        } else {
-          router.replace("/");
-        }
+        router.replace(redirectTo || "/");
         router.refresh();
         return;
       }
@@ -234,6 +281,7 @@ export default function RegisterPage() {
                 <Phone className="w-4 h-4 text-gray-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="tel"
+                  inputMode="tel"
                   required
                   value={noHp}
                   onChange={(e) => setNoHp(e.target.value)}

@@ -928,7 +928,7 @@ export default function AdminKategoriProdukPage() {
           </div>
 
           {/* 2. Toolbar */}
-          <div className="bg-white rounded-2xl border border-gray-200/80 p-3.5 sm:px-5 sm:py-4 shadow-2xs flex flex-wrap lg:flex-nowrap items-center gap-2 sm:gap-3">
+          <div className="bg-white rounded-t-2xl border border-gray-200/80 p-3.5 sm:px-5 sm:py-4 shadow-2xs flex flex-wrap lg:flex-nowrap items-center gap-2 sm:gap-3">
             {/* 1. Semua Kategori */}
             <div className="relative flex-1 min-w-0 lg:flex-initial lg:w-48 order-1">
               <select
@@ -1025,7 +1025,7 @@ export default function AdminKategoriProdukPage() {
                   aria-labelledby="tab-produk-tersedia"
                   className="space-y-3"
                 >
-                  <div className="hidden md:grid grid-cols-12 items-center bg-white rounded-2xl border border-gray-200/80 px-5 py-3.5 text-xs sm:text-sm font-bold text-gray-800 shadow-2xs">
+                  <div className="hidden md:grid grid-cols-12 items-center bg-white border border-gray-200/80 px-5 py-3.5 text-xs sm:text-sm font-bold text-gray-800 shadow-2xs">
                     <div className="col-span-1 flex items-center">
                       <input
                         type="checkbox"

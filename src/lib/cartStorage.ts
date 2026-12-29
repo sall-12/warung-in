@@ -1,3 +1,9 @@
+import {
+  getActiveCartStorageKey,
+  getActiveCartUserId,
+  upsertCartItemsToSupabase,
+} from "@/lib/cartDb";
+
 export const CART_STORAGE_KEY = "warungin_cart";
 
 interface StoredCartItem {
@@ -33,20 +39,30 @@ export function normalizeStok(value: unknown): number | undefined {
 }
 
 function readStoredCart(): StoredCartItem[] {
-  const raw = localStorage.getItem(CART_STORAGE_KEY);
-  return raw ? (JSON.parse(raw) as StoredCartItem[]) : [];
+  if (typeof window === "undefined") return [];
+
+  try {
+    const raw = window.localStorage.getItem(getActiveCartStorageKey());
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as StoredCartItem[]) : [];
+  } catch {
+    return [];
+  }
 }
 
 /**
- * Menambahkan produk ke keranjang di localStorage. Jumlah dibatasi oleh stok
- * yang tersedia, dan produk otomatis terpilih setelah ditambahkan.
+ * Menambahkan produk ke keranjang milik akun aktif (localStorage + Supabase).
+ * Jumlah dibatasi oleh stok yang tersedia, dan produk otomatis terpilih.
  */
 export function addToStoredCart(
   product: AddToCartProduct,
   qty = 1
 ): CartMutationResult {
   const currentCart = readStoredCart();
-  const existingIndex = currentCart.findIndex((item) => item.id === product.id);
+  const existingIndex = currentCart.findIndex(
+    (item) => String(item.id) === String(product.id)
+  );
   const existing = existingIndex > -1 ? currentCart[existingIndex] : undefined;
   const existingQty = Math.max(0, Math.floor(Number(existing?.qty) || 0));
   const stok = normalizeStok(product.stok) ?? 0;
@@ -69,27 +85,45 @@ export function addToStoredCart(
   const added = Math.min(requested, sisaStok);
   const nextQty = existingQty + added;
 
+  const savedItem: StoredCartItem =
+    existingIndex > -1
+      ? {
+          ...currentCart[existingIndex],
+          nama: product.nama,
+          harga: product.harga,
+          gambar: product.gambar_url || currentCart[existingIndex].gambar,
+          qty: nextQty,
+          stok,
+          selected: true,
+        }
+      : {
+          id: product.id,
+          nama: product.nama,
+          harga: product.harga,
+          qty: added,
+          gambar: product.gambar_url || "",
+          selected: true,
+          stok,
+        };
+
   if (existingIndex > -1) {
-    currentCart[existingIndex] = {
-      ...currentCart[existingIndex],
-      qty: nextQty,
-      stok,
-      selected: true,
-    };
+    currentCart[existingIndex] = savedItem;
   } else {
-    currentCart.push({
-      id: product.id,
-      nama: product.nama,
-      harga: product.harga,
-      qty: added,
-      gambar: product.gambar_url || "",
-      selected: true,
-      stok,
-    });
+    currentCart.push(savedItem);
   }
 
-  localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(currentCart));
-  window.dispatchEvent(new Event("cartUpdated"));
+  if (typeof window !== "undefined") {
+    window.localStorage.setItem(
+      getActiveCartStorageKey(),
+      JSON.stringify(currentCart)
+    );
+    window.dispatchEvent(new Event("cartUpdated"));
+  }
+
+  const userId = getActiveCartUserId();
+  if (userId) {
+    void upsertCartItemsToSupabase(userId, [savedItem]);
+  }
 
   return {
     ok: true,

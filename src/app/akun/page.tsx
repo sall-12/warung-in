@@ -44,6 +44,7 @@ const ACCOUNT_MENUS: AccountMenu[] = [
 export default function AkunPage() {
   const router = useRouter();
   const [userId, setUserId] = useState<string | null>(null);
+  const [authEmail, setAuthEmail] = useState("");
   const [profileKeys, setProfileKeys] = useState<string[]>([]);
   const [profile, setProfile] = useState({
     nama: "",
@@ -92,6 +93,7 @@ export default function AkunPage() {
           email: contact.email,
         };
         setUserId(user.id);
+        setAuthEmail((user.email || "").trim().toLowerCase());
         setProfileKeys(data ? Object.keys(data) : ["nama", "no_hp", "email"]);
         setProfile(loadedProfile);
         setFormData(loadedProfile);
@@ -178,6 +180,42 @@ export default function AkunPage() {
     setIsLoading(true);
 
     try {
+      // Pastikan nomor HP baru tidak sedang dipakai oleh akun lain
+      if (updatedNoHp !== profile.noHp) {
+        const { data: phoneExists, error: phoneCheckError } =
+          await supabase.rpc("is_phone_registered", {
+            p_phone: updatedNoHp,
+            p_exclude_user_id: userId,
+          });
+
+        if (!phoneCheckError && phoneExists === true) {
+          setStatusMsg({
+            type: "error",
+            text: "Nomor HP sudah digunakan oleh akun lain.",
+          });
+          return;
+        }
+
+        if (phoneCheckError) {
+          const { data: existingAuthEmail } = await supabase.rpc(
+            "get_auth_email_by_phone",
+            { p_phone: updatedNoHp }
+          );
+
+          if (
+            typeof existingAuthEmail === "string" &&
+            existingAuthEmail.includes("@") &&
+            existingAuthEmail.trim().toLowerCase() !== authEmail
+          ) {
+            setStatusMsg({
+              type: "error",
+              text: "Nomor HP sudah digunakan oleh akun lain.",
+            });
+            return;
+          }
+        }
+      }
+
       const profileUpdates: Record<string, string | null> = {};
       if (profileKeys.includes("nama")) profileUpdates.nama = updatedNama;
       if (profileKeys.includes("full_name"))
@@ -194,9 +232,15 @@ export default function AkunPage() {
           .eq("id", userId);
 
         if (error) {
+          const isDuplicate =
+            error.code === "23505" ||
+            error.message.toLowerCase().includes("duplicate") ||
+            error.message.toLowerCase().includes("unique");
           setStatusMsg({
             type: "error",
-            text: "Gagal memperbarui profil. Silakan coba lagi.",
+            text: isDuplicate
+              ? "Nomor HP atau email sudah digunakan oleh akun lain."
+              : "Gagal memperbarui profil. Silakan coba lagi.",
           });
           return;
         }
@@ -418,7 +462,7 @@ export default function AkunPage() {
                           </span>
                         ) : (
                           <span className="text-gray-400 font-normal">
-                            Belum diisi
+                            Email (Opsional)
                           </span>
                         )}
                       </div>

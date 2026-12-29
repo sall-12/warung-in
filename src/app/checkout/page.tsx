@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
@@ -50,6 +50,25 @@ import AddressFormFields from "@/components/AddressFormFields";
 
 type PaymentMethodType = "COD" | "QRIS" | "Transfer Bank";
 type BankCode = "BCA" | "BRI";
+
+const ALLOWED_PROOF_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const PROOF_FILE_ACCEPT = ALLOWED_PROOF_TYPES.join(",");
+const MAX_PROOF_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
+
+const SHIPPING_OPTIONS = [
+  {
+    value: "Diantar",
+    label: "Diantar",
+    description: "Pesanan dikirim langsung ke alamat tujuan",
+    info: "",
+  },
+  {
+    value: "Diambil",
+    label: "Diambil",
+    description: "Ambil langsung di lokasi Warung.in",
+    info: "",
+  },
+] as const;
 
 const BANK_ACCOUNTS: {
   bank: BankCode;
@@ -213,6 +232,8 @@ export default function CheckoutPage() {
     getServerAddressesSnapshot
   );
 
+  const buktiSectionRef = useRef<HTMLDivElement | null>(null);
+
   const [isAuthChecked, setIsAuthChecked] = useState(false);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [accountProfile, setAccountProfile] = useState({
@@ -255,6 +276,7 @@ export default function CheckoutPage() {
   );
   const [buktiTransfer, setBuktiTransfer] = useState<File | null>(null);
   const [buktiPreview, setBuktiPreview] = useState<string | null>(null);
+  const [buktiError, setBuktiError] = useState<string | null>(null);
   const [isQrisOpen, setIsQrisOpen] = useState(false);
   const [copiedBank, setCopiedBank] = useState<BankCode | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -262,6 +284,15 @@ export default function CheckoutPage() {
   const [isOrderSuccessOpen, setIsOrderSuccessOpen] = useState(false);
   const [createdTrx, setCreatedTrx] = useState("TRX-00001");
   const [finalPaidTotal, setFinalPaidTotal] = useState(0);
+
+  // Bersihkan Object URL pratinjau saat berubah atau komponen ditutup
+  useEffect(() => {
+    return () => {
+      if (buktiPreview) {
+        URL.revokeObjectURL(buktiPreview);
+      }
+    };
+  }, [buktiPreview]);
 
   // Wajib login & sinkronkan alamat milik akun langsung di halaman checkout
   useEffect(() => {
@@ -348,6 +379,8 @@ export default function CheckoutPage() {
   const activeBankAccount =
     BANK_ACCOUNTS.find((acc) => acc.bank === selectedBank) || BANK_ACCOUNTS[0];
 
+  const requiresTransferProof = paymentMethod !== "COD";
+
   const paymentSummaryLabel =
     paymentMethod === "Transfer Bank"
       ? `Transfer Bank - ${selectedBank}`
@@ -371,6 +404,8 @@ export default function CheckoutPage() {
   const handleConfirmPaymentMethod = () => {
     setPaymentMethod(draftPaymentMethod);
     setSelectedBank(draftBank);
+    setBuktiError(null);
+    setSubmitError(null);
     if (draftPaymentMethod === "COD") {
       handleRemoveBukti();
     }
@@ -428,20 +463,29 @@ export default function CheckoutPage() {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (buktiPreview) {
-      URL.revokeObjectURL(buktiPreview);
+    if (!ALLOWED_PROOF_TYPES.includes(file.type)) {
+      setBuktiError("Format bukti pembayaran harus JPG, PNG, atau WEBP.");
+      e.target.value = "";
+      return;
     }
+
+    if (file.size > MAX_PROOF_SIZE_BYTES) {
+      setBuktiError("Ukuran foto bukti pembayaran maksimal 5 MB.");
+      e.target.value = "";
+      return;
+    }
+
+    setBuktiError(null);
+    setSubmitError(null);
     setBuktiTransfer(file);
     setBuktiPreview(URL.createObjectURL(file));
     e.target.value = "";
   };
 
   const handleRemoveBukti = () => {
-    if (buktiPreview) {
-      URL.revokeObjectURL(buktiPreview);
-    }
     setBuktiTransfer(null);
     setBuktiPreview(null);
+    setBuktiError(null);
   };
 
   const handleCopyRekening = (rekening: string, bank: BankCode) => {
@@ -459,18 +503,38 @@ export default function CheckoutPage() {
       return;
     }
 
+    if (requiresTransferProof && !buktiTransfer) {
+      const msg = `Wajib mengunggah bukti pembayaran (${paymentSummaryLabel}) sebelum membuat pesanan.`;
+      setBuktiError(msg);
+      setSubmitError(msg);
+      buktiSectionRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
+      return;
+    }
+
+    setBuktiError(null);
     setSubmitError(null);
     setIsSubmitting(true);
 
     try {
       const existingOrders = getStoredOrders();
       const nextTrx = generateRandomTrxId(existingOrders.map((o) => o.id));
-      let buktiUrl: string | undefined = undefined;
+      let buktiUrl: string | undefined;
 
-      if (paymentMethod !== "COD") {
-        buktiUrl = buktiTransfer
-          ? await uploadTransferProof(buktiTransfer, nextTrx)
-          : "/qris.png";
+      if (requiresTransferProof) {
+        if (!buktiTransfer) {
+          throw new Error("Bukti pembayaran wajib diunggah.");
+        }
+
+        const uploadedUrl = await uploadTransferProof(buktiTransfer, nextTrx);
+        if (!uploadedUrl || !uploadedUrl.trim()) {
+          throw new Error(
+            "Gagal mengunggah bukti pembayaran. Silakan coba lagi."
+          );
+        }
+        buktiUrl = uploadedUrl;
       }
 
       const now = new Date();
@@ -745,6 +809,63 @@ export default function CheckoutPage() {
                 </div>
               );
             })}
+
+            {/* Opsi Pengiriman */}
+            <div className="pt-4 border-t border-gray-100">
+              <h3 className="text-sm md:text-base font-bold text-gray-800 mb-2">
+                Opsi Pengiriman
+              </h3>
+
+              <div className="divide-y divide-gray-200 border-b border-gray-200">
+                {SHIPPING_OPTIONS.map((opsi) => {
+                  const isSelected = shippingOption === opsi.value;
+
+                  return (
+                    <label
+                      key={opsi.value}
+                      className="flex items-start justify-between gap-4 py-3.5 px-1 cursor-pointer group hover:bg-gray-50/80 focus-within:bg-gray-50 transition"
+                    >
+                      <div className="flex items-start gap-3">
+                        <input
+                          type="radio"
+                          name="shippingOption"
+                          value={opsi.value}
+                          checked={isSelected}
+                          onChange={() => setShippingOption(opsi.value)}
+                          className="sr-only"
+                        />
+
+                        {/* Radio Cincin + Titik Tengah */}
+                        <span
+                          className={`mt-0.5 w-4 h-4 rounded-full border flex items-center justify-center shrink-0 transition ${
+                            isSelected
+                              ? "border-amber-500"
+                              : "border-gray-400 group-hover:border-gray-600"
+                          }`}
+                        >
+                          {isSelected && (
+                            <span className="w-2 h-2 rounded-full bg-amber-500" />
+                          )}
+                        </span>
+
+                        <div>
+                          <span className="block text-xs md:text-sm font-semibold text-gray-900 leading-snug">
+                            {opsi.label}
+                          </span>
+                          <span className="block text-[11px] md:text-xs text-gray-500 mt-0.5">
+                            {opsi.description}
+                          </span>
+                        </div>
+                      </div>
+
+                      <span className="text-xs md:text-sm font-medium text-gray-800 shrink-0">
+                        {opsi.info}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
           </div>
 
           <div className="space-y-5 md:space-y-6">
@@ -839,15 +960,23 @@ export default function CheckoutPage() {
               )}
             </div>
 
-            {/* Upload Bukti Transfer */}
-            {paymentMethod !== "COD" && (
-              <div className="pt-4 border-t border-gray-100">
+            {/* Upload Bukti Transfer (Wajib untuk Transfer Bank & QRIS) */}
+            {requiresTransferProof && (
+              <div
+                ref={buktiSectionRef}
+                className="pt-4 border-t border-gray-100"
+              >
                 <div className="flex items-center justify-between gap-2 mb-3">
                   <div>
-                    <h3 className="text-sm md:text-base font-bold text-gray-800">
-                      Upload Bukti Transfer
-                    </h3>
-                    <p className="text-[11px] md:text-xs text-gray-500">
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-sm md:text-base font-bold text-gray-800">
+                        Upload Bukti Pembayaran
+                      </h3>
+                      <span className="px-2 py-0.5 rounded-full bg-red-50 text-red-600 border border-red-200 text-[10px] font-bold">
+                        Wajib
+                      </span>
+                    </div>
+                    <p className="text-[11px] md:text-xs text-gray-500 mt-0.5">
                       Unggah foto atau tangkapan layar bukti pembayaran{" "}
                       <span className="font-semibold text-gray-700">
                         {paymentSummaryLabel}
@@ -857,21 +986,37 @@ export default function CheckoutPage() {
                 </div>
 
                 {!buktiTransfer ? (
-                  <label className="flex flex-col items-center justify-center gap-2 p-4 md:p-5 rounded-xl border-2 border-dashed border-amber-500 hover:bg-amber-50/70 transition cursor-pointer text-center">
-                    <div className="w-10 h-10 rounded-full bg-white border border-amber-200 flex items-center justify-center text-amber-500 shadow-2xs">
+                  <label
+                    className={`flex flex-col items-center justify-center gap-2 p-4 md:p-5 rounded-xl border-2 border-dashed transition cursor-pointer text-center ${
+                      buktiError
+                        ? "border-red-400 bg-red-50/50 hover:bg-red-50"
+                        : "border-amber-500 hover:bg-amber-50/70"
+                    }`}
+                  >
+                    <div
+                      className={`w-10 h-10 rounded-full bg-white border flex items-center justify-center shadow-2xs ${
+                        buktiError
+                          ? "border-red-200 text-red-500"
+                          : "border-amber-200 text-amber-500"
+                      }`}
+                    >
                       <ImagePlus className="w-5 h-5" />
                     </div>
                     <div>
-                      <p className="text-xs md:text-sm font-bold text-amber-800">
-                        Pilih Foto Bukti Transfer
+                      <p
+                        className={`text-xs md:text-sm font-bold ${
+                          buktiError ? "text-red-700" : "text-amber-800"
+                        }`}
+                      >
+                        Pilih Foto Bukti Pembayaran
                       </p>
                       <p className="text-[11px] text-gray-400 mt-0.5">
-                        Format PNG, JPG, atau WEBP
+                        Format PNG, JPG, atau WEBP (maks. 5 MB)
                       </p>
                     </div>
                     <input
                       type="file"
-                      accept="image/*"
+                      accept={PROOF_FILE_ACCEPT}
                       onChange={handleFileChange}
                       className="hidden"
                     />
@@ -908,7 +1053,7 @@ export default function CheckoutPage() {
                         Ganti Foto
                         <input
                           type="file"
-                          accept="image/*"
+                          accept={PROOF_FILE_ACCEPT}
                           onChange={handleFileChange}
                           className="hidden"
                         />
@@ -925,33 +1070,15 @@ export default function CheckoutPage() {
                     </div>
                   </div>
                 )}
+
+                {buktiError && (
+                  <p className="mt-2 flex items-center gap-1.5 text-xs font-medium text-red-600">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>{buktiError}</span>
+                  </p>
+                )}
               </div>
             )}
-
-            {/* Opsi Pengiriman */}
-            <div className="pt-4 border-t border-gray-100">
-              <h3 className="text-sm md:text-base font-bold text-gray-800 mb-2">
-                Opsi Pengiriman
-              </h3>
-              <div className="flex items-center gap-4 md:gap-6 mt-1">
-                {(["Diantar", "Diambil"] as const).map((opsi) => (
-                  <label
-                    key={opsi}
-                    className="flex items-center gap-2 cursor-pointer text-xs md:text-sm text-gray-700"
-                  >
-                    <input
-                      type="radio"
-                      name="shippingOption"
-                      value={opsi}
-                      checked={shippingOption === opsi}
-                      onChange={() => setShippingOption(opsi)}
-                      className="w-3.5 h-3.5 md:w-4 md:h-4 text-yellow-400 focus:ring-yellow-400 border-gray-300"
-                    />
-                    {opsi}
-                  </label>
-                ))}
-              </div>
-            </div>
           </div>
         </div>
       </main>
@@ -1328,7 +1455,7 @@ export default function CheckoutPage() {
 
                 <div className="flex items-center justify-between">
                   <span className="text-gray-700">Opsi Pengiriman</span>
-                  <span className="px-2.5 py-0.5 rounded-sm bg-[#b6ddb9]/45 text-emerald-800 text-xs font-bold">
+                  <span className="px-2.5 py-0.5 rounded-sm text-emerald-700 text-xs font-bold">
                     {shippingOption}
                   </span>
                 </div>

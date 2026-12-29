@@ -395,18 +395,17 @@ export default function AkunPesananPage() {
 
                 {/* Footer Total & Tombol Aksi */}
                 <div className="pt-3 border-t border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  {canBuyerCancel(order) && (
-                    <button
-                      type="button"
-                      onClick={() => openCancelModal(order)}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md border border-red-200 bg-red-50 hover:bg-red-100 text-red-600 font-bold text-xs whitespace-nowrap transition cursor-pointer"
-                    >
-                      <XCircle className="w-3.5 h-3.5" />
-                      <span>Batalkan Pesanan</span>
-                    </button>
-                  )}
-
                   <div className="flex flex-wrap items-center gap-2 justify-between">
+                    {canBuyerCancel(order) && (
+                      <button
+                        type="button"
+                        onClick={() => openCancelModal(order)}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md border border-red-200 bg-red-50 hover:bg-red-100 text-red-600 font-bold text-xs whitespace-nowrap transition cursor-pointer"
+                      >
+                        <XCircle className="w-3.5 h-3.5" />
+                        <span>Batalkan Pesanan</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => setSelectedOrder(order)}
@@ -414,15 +413,6 @@ export default function AkunPesananPage() {
                     >
                       Detail Pesanan
                     </button>
-
-                    <div>
-                      <span className="text-[11px] text-gray-500 block">
-                        Total Pembayaran
-                      </span>
-                      <span className="text-sm sm:text-base font-extrabold text-amber-600">
-                        {formatRupiah(order.subtotal)}
-                      </span>
-                    </div>
 
                     {order.adminStatus === "Sedang Diantar" && (
                       <button
@@ -434,6 +424,14 @@ export default function AkunPesananPage() {
                         <span>Pesanan Diterima</span>
                       </button>
                     )}
+                  </div>
+                  <div>
+                    <span className="text-[11px] text-gray-500 block">
+                      Total Pembayaran
+                    </span>
+                    <span className="text-sm sm:text-base font-extrabold text-amber-600">
+                      {formatRupiah(order.subtotal)}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -578,9 +576,7 @@ export default function AkunPesananPage() {
                 onClick={closeCancelModal}
                 aria-label="Tutup"
                 className="absolute top-4 right-4 text-gray-400 hover:text-gray-700 cursor-pointer"
-              >
-                
-              </button>
+              />
 
               <div className="flex items-center gap-2.5 mb-2">
                 <div className="w-10 h-10 rounded-xl bg-red-50 text-red-500 flex items-center justify-center shrink-0">

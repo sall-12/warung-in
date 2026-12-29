@@ -11,20 +11,21 @@ import {
 import { supabase } from "@/lib/supabase";
 import { isAdminUser } from "@/lib/auth";
 import {
-  CART_STORAGE_KEY,
   normalizeStok,
   type CartMutationResult,
 } from "@/lib/cartStorage";
+import {
+  clearUserCartInSupabase,
+  deleteCartItemsFromSupabase,
+  fetchCartFromSupabase,
+  getActiveCartStorageKey,
+  getActiveCartUserId,
+  setActiveCartUserId,
+  upsertCartItemsToSupabase,
+  type CartItemRecord,
+} from "@/lib/cartDb";
 
-interface CartItem {
-  id: string | number;
-  nama: string;
-  harga: number;
-  qty: number;
-  gambar: string;
-  selected: boolean;
-  stok?: number;
-}
+type CartItem = CartItemRecord;
 
 interface CartContextType {
   items: CartItem[];
@@ -53,6 +54,7 @@ function failedCartMutation(
 
 const SERVER_CART_SNAPSHOT: CartItem[] = [];
 
+let cachedCartKey: string | null = null;
 let cachedCartRaw: string | null = null;
 let cachedCartItems: CartItem[] = SERVER_CART_SNAPSHOT;
 
@@ -63,21 +65,25 @@ function getServerCartSnapshot(): CartItem[] {
 function getStoredCartSnapshot(): CartItem[] {
   if (typeof window === "undefined") return SERVER_CART_SNAPSHOT;
 
+  const storageKey = getActiveCartStorageKey();
+
   try {
-    const raw = window.localStorage.getItem(CART_STORAGE_KEY);
+    const raw = window.localStorage.getItem(storageKey);
     if (!raw) {
-      if (cachedCartRaw !== null) {
+      if (cachedCartKey !== storageKey || cachedCartRaw !== null) {
+        cachedCartKey = storageKey;
         cachedCartRaw = null;
         cachedCartItems = SERVER_CART_SNAPSHOT;
       }
       return cachedCartItems;
     }
 
-    if (raw === cachedCartRaw) {
+    if (storageKey === cachedCartKey && raw === cachedCartRaw) {
       return cachedCartItems;
     }
 
     const parsed: unknown = JSON.parse(raw);
+    cachedCartKey = storageKey;
     cachedCartRaw = raw;
 
     if (!Array.isArray(parsed)) {
@@ -106,7 +112,7 @@ function subscribeCart(listener: () => void): () => void {
   if (typeof window === "undefined") return () => {};
 
   const handleStorage = (e: StorageEvent) => {
-    if (e.key === null || e.key === CART_STORAGE_KEY) {
+    if (e.key === null || e.key === getActiveCartStorageKey()) {
       listener();
     }
   };
@@ -126,8 +132,10 @@ const getServerHydrated = () => false;
 
 function persistCart(nextItems: CartItem[]) {
   if (typeof window === "undefined") return;
+  const storageKey = getActiveCartStorageKey();
   const serialized = JSON.stringify(nextItems);
-  window.localStorage.setItem(CART_STORAGE_KEY, serialized);
+  window.localStorage.setItem(storageKey, serialized);
+  cachedCartKey = storageKey;
   cachedCartRaw = serialized;
   cachedCartItems = nextItems;
   window.dispatchEvent(new Event("cartUpdated"));
@@ -139,17 +147,18 @@ export function CartProvider({ children }: { children: ReactNode }) {
     getStoredCartSnapshot,
     getServerCartSnapshot
   );
-  const isCartLoaded = useSyncExternalStore(
+  const isHydrated = useSyncExternalStore(
     emptySubscribe,
     getClientHydrated,
     getServerHydrated
   );
   const [isAdmin, setIsAdmin] = useState(false);
+  const [isAuthChecked, setIsAuthChecked] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
 
-    const checkRole = async () => {
+    const syncUserCartAndRole = async () => {
       const {
         data: { user },
       } = await supabase.auth.getUser();
@@ -157,9 +166,13 @@ export function CartProvider({ children }: { children: ReactNode }) {
       if (!isMounted) return;
 
       if (!user) {
+        setActiveCartUserId(null);
         setIsAdmin(false);
+        setIsAuthChecked(true);
         return;
       }
+
+      setActiveCartUserId(user.id);
 
       const { data: profile } = await supabase
         .from("profiles")
@@ -174,27 +187,56 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
       if (adminStatus) {
         persistCart([]);
+        void clearUserCartInSupabase(user.id);
+        setIsAuthChecked(true);
+        return;
       }
+
+      // Tarik keranjang resmi milik akun ini dari Supabase
+      const remoteCart = await fetchCartFromSupabase(user.id);
+      if (!isMounted) return;
+
+      if (remoteCart !== null && getActiveCartUserId() === user.id) {
+        persistCart(remoteCart);
+      }
+
+      setIsAuthChecked(true);
     };
 
-    checkRole();
+    syncUserCartAndRole();
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange(() => {
-      checkRole();
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "SIGNED_OUT") {
+        setActiveCartUserId(null);
+        persistCart([]);
+        setIsAdmin(false);
+        setIsAuthChecked(true);
+        return;
+      }
+
+      if (session?.user?.id) {
+        setActiveCartUserId(session.user.id);
+      }
+      void syncUserCartAndRole();
     });
 
-    window.addEventListener("focus", checkRole);
+    const handleFocus = () => {
+      void syncUserCartAndRole();
+    };
+
+    window.addEventListener("focus", handleFocus);
 
     return () => {
       isMounted = false;
       subscription.unsubscribe();
-      window.removeEventListener("focus", checkRole);
+      window.removeEventListener("focus", handleFocus);
     };
   }, []);
 
-  const activeItems = isAdmin ? [] : items;
+  const isCartLoaded = isHydrated && isAuthChecked;
+  const activeItems = !isAuthChecked || isAdmin ? [] : items;
   const totalItems = activeItems.reduce((total, item) => total + item.qty, 0);
 
   const toggleSelectAll = () => {
@@ -202,21 +244,38 @@ export function CartProvider({ children }: { children: ReactNode }) {
     const currentItems = getStoredCartSnapshot();
     const isAllSelected =
       currentItems.length > 0 && currentItems.every((item) => item.selected);
-    persistCart(
-      currentItems.map((item) => ({ ...item, selected: !isAllSelected }))
-    );
+    const nextItems = currentItems.map((item) => ({
+      ...item,
+      selected: !isAllSelected,
+    }));
+
+    persistCart(nextItems);
+
+    const userId = getActiveCartUserId();
+    if (userId) {
+      void upsertCartItemsToSupabase(userId, nextItems);
+    }
   };
 
   const toggleSelectItem = (id: string | number) => {
     if (isAdmin) return;
     const currentItems = getStoredCartSnapshot();
-    persistCart(
-      currentItems.map((item) =>
-        String(item.id) === String(id)
-          ? { ...item, selected: !item.selected }
-          : item
-      )
-    );
+    let changedItem: CartItem | null = null;
+
+    const nextItems = currentItems.map((item) => {
+      if (String(item.id) === String(id)) {
+        changedItem = { ...item, selected: !item.selected };
+        return changedItem;
+      }
+      return item;
+    });
+
+    persistCart(nextItems);
+
+    const userId = getActiveCartUserId();
+    if (userId && changedItem) {
+      void upsertCartItemsToSupabase(userId, [changedItem]);
+    }
   };
 
   const updateQty = (
@@ -270,13 +329,22 @@ export function CartProvider({ children }: { children: ReactNode }) {
       );
     }
 
+    const updatedItem: CartItem = {
+      ...target,
+      qty: nextQty,
+      stok: limit ?? target.stok,
+    };
+
     persistCart(
       currentItems.map((item) =>
-        String(item.id) === String(id)
-          ? { ...item, qty: nextQty }
-          : item
+        String(item.id) === String(id) ? updatedItem : item
       )
     );
+
+    const userId = getActiveCartUserId();
+    if (userId) {
+      void upsertCartItemsToSupabase(userId, [updatedItem]);
+    }
 
     return {
       ok: true,
@@ -291,11 +359,25 @@ export function CartProvider({ children }: { children: ReactNode }) {
     persistCart(
       currentItems.filter((item) => String(item.id) !== String(id))
     );
+
+    const userId = getActiveCartUserId();
+    if (userId) {
+      void deleteCartItemsFromSupabase(userId, [id]);
+    }
   };
 
   const removeSelectedItems = () => {
     const currentItems = getStoredCartSnapshot();
+    const removedIds = currentItems
+      .filter((item) => item.selected)
+      .map((item) => item.id);
+
     persistCart(currentItems.filter((item) => !item.selected));
+
+    const userId = getActiveCartUserId();
+    if (userId && removedIds.length > 0) {
+      void deleteCartItemsFromSupabase(userId, removedIds);
+    }
   };
 
   return (

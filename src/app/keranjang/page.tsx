@@ -153,7 +153,7 @@ export default function KeranjangPage() {
         ) : (
           <div className="space-y-3.5 sm:space-y-4">
             {/* Bar Pilih Semua, Pencarian Khusus Keranjang & Hapus Terpilih */}
-            <div className="bg-white rounded-2xl border border-gray-200/80 px-4 sm:px-5 py-3.5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="bg-white rounded-t-xl border border-gray-200/80 px-4 sm:px-5 py-3.5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center justify-between gap-3">
                 <label className="inline-flex items-center gap-3 cursor-pointer select-none">
                   <input
@@ -239,7 +239,7 @@ export default function KeranjangPage() {
             ) : (
               <>
                 {/* Header Tabel Desktop */}
-                <div className="hidden md:grid grid-cols-12 items-center bg-white rounded-2xl border border-gray-200/80 px-5 py-3 text-xs font-bold text-gray-500 shadow-2xs">
+                <div className="hidden md:grid grid-cols-12 items-center bg-white border border-gray-200/80 px-5 py-3 text-xs font-bold text-gray-500 shadow-2xs">
                   <div className="col-span-6 pl-7">Produk</div>
                   <div className="col-span-2 text-center">Harga Satuan</div>
                   <div className="col-span-2 text-center">Jumlah</div>
@@ -247,7 +247,7 @@ export default function KeranjangPage() {
                 </div>
 
                 {/* Daftar Produk di Keranjang */}
-                <div className="space-y-3">
+                <div className="space-y-2.5">
                   {filteredItems.map((item) => {
                     const imgSrc = resolveImageSrc(item.gambar);
                     const atStockLimit =
@@ -255,7 +255,7 @@ export default function KeranjangPage() {
                     return (
                       <div
                         key={item.id}
-                        className={`bg-white rounded-2xl border p-4 sm:px-5 sm:py-4 shadow-2xs transition grid grid-cols-1 md:grid-cols-12 items-center gap-3 md:gap-2 ${
+                        className={`bg-white border p-4 sm:px-5 sm:py-4 shadow-2xs transition grid grid-cols-1 md:grid-cols-12 items-center gap-3 md:gap-2 ${
                           item.selected
                             ? "border-yellow-400 bg-amber-50/15"
                             : "border-gray-200/80"
