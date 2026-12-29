@@ -1036,9 +1036,6 @@ export default function CheckoutPage() {
                         </div>
                       )}
                       <div className="min-w-0">
-                        <span className="inline-block px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold mb-1">
-                          Bukti Siap Dikirim
-                        </span>
                         <p className="text-xs md:text-sm font-semibold text-gray-800 truncate">
                           {buktiTransfer.name}
                         </p>

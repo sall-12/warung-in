@@ -756,7 +756,7 @@ export default function PencatatanAdminPage() {
                   <th style="width:150px;">Pesanan & Pembeli</th>
                   <th>Rincian Produk</th>
                   <th style="width:100px;text-align:right;">Modal</th>
-                  <th style="width:110px;text-align:right;">Pemasukan</th>
+                  <th style="width:110px;text-align:right;">Harga Jual</th>
                   <th style="width:105px;text-align:right;">Keuntungan</th>
                 </tr>
               </thead>
@@ -1246,7 +1246,7 @@ export default function PencatatanAdminPage() {
               <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-5 border-b border-gray-100">
                 <div>
                   <h2 className="text-base sm:text-lg font-bold text-gray-900">
-                    Rincian Transaksi & Pemasukan
+                    Rincian Transaksi & Pengeluaran
                   </h2>
                   <p className="text-xs text-gray-500 mt-0.5">
                     Menampilkan {filteredTransaksi.length} catatan (
@@ -1491,7 +1491,7 @@ export default function PencatatanAdminPage() {
                           <th className="py-3 px-4">Pesanan</th>
                           <th className="py-3 px-4">Tipe</th>
                           <th className="py-3 px-4 text-right">Modal</th>
-                          <th className="py-3 px-4 text-right">Nominal</th>
+                          <th className="py-3 px-4 text-right">Harga jual</th>
                           <th className="py-3 px-4 text-right">Keuntungan</th>
                           <th className="py-3 px-4 text-center rounded-tr-xl">
                             Aksi
